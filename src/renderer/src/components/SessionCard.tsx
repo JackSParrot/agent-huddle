@@ -93,7 +93,7 @@ export function SessionCard({ s, onOpen }: { s: Session; onOpen(): void }) {
         </div>
         <div className="flex flex-col items-center gap-1 pt-0.5">
           <button
-            title="Jump to terminal tab"
+            title="Jump to the session"
             className="no-drag rounded-md p-1 text-muted hover:bg-line hover:text-ink"
             onClick={(e) => {
               e.stopPropagation()

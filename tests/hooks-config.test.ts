@@ -18,8 +18,13 @@ describe('mergeHuddleHooks', () => {
         type: 'http',
         url: `${HOOK_PREFIX}${ev}`,
         timeout: 600,
-        headers: { 'X-Huddle-Token': TOKEN, 'X-Huddle-Tab': '$HUDDLE_TAB' },
-        allowedEnvVars: ['HUDDLE_TAB']
+        headers: {
+          'X-Huddle-Token': TOKEN,
+          'X-Huddle-Tab': '$HUDDLE_TAB',
+          'X-Huddle-Entry': '$CLAUDE_CODE_ENTRYPOINT',
+          'X-Huddle-Term': '$TERM_PROGRAM'
+        },
+        allowedEnvVars: ['HUDDLE_TAB', 'CLAUDE_CODE_ENTRYPOINT', 'TERM_PROGRAM']
       })
     }
     expect(out.hooks.PreToolUse[0].matcher).toBe('*')
@@ -122,5 +127,21 @@ describe('removeHooks', () => {
     writeFileSync(bad, '{oops')
     expect(removeHooks(bad).ok).toBe(false)
     expect(readFileSync(bad, 'utf8')).toBe('{oops')
+  })
+})
+
+describe('fallback port', () => {
+  it('points hooks at the given port and replaces ours from any earlier port', () => {
+    const on47322: any = mergeHuddleHooks({}, { token: TOKEN, port: 47322 })
+    expect(on47322.hooks.Stop[0].hooks[0].url).toBe('http://127.0.0.1:47322/hook/Stop')
+    const back: any = mergeHuddleHooks(on47322, { token: TOKEN })
+    expect(back).toEqual(mergeHuddleHooks({}, { token: TOKEN }))
+    expect(mergeHuddleHooks(on47322, null)).toEqual({})
+  })
+
+  it("leaves another app's local http hooks alone", () => {
+    const other = { hooks: [{ type: 'http', url: 'http://127.0.0.1:9000/hook/Stop' }] }
+    const out: any = mergeHuddleHooks({ hooks: { Stop: [other] } }, null)
+    expect(out.hooks.Stop).toEqual([other])
   })
 })

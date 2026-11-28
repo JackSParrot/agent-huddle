@@ -13,7 +13,7 @@ const scriptPath = () =>
 
 export function jumpToSession(s: Session): Promise<string> {
   const candidates = matchCandidates(s, readTitles(s.transcriptPath))
-  const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath(), '-Match', candidates.join('|')]
+  const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath(), '-Match', candidates.join('|'), '-App', s.host ?? 'terminal']
   return new Promise((resolve) => {
     execFile('powershell.exe', args, { windowsHide: true, timeout: 10000 }, (err, stdout, stderr) => {
       const out = String(stdout).trim()

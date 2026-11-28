@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { HOOK_PREFIX } from '../shared/types'
+import { HOOK_PREFIX, HOOK_PORT, hookPrefix } from '../shared/types'
 
 export const HUDDLE_EVENTS = [
   'SessionStart',
@@ -20,10 +20,15 @@ const TOOL_EVENTS = new Set(['PreToolUse', 'PostToolUse', 'PermissionRequest'])
 type HookEntry = { type?: string; url?: string; [k: string]: unknown }
 type HookGroup = { matcher?: string; hooks?: HookEntry[]; [k: string]: unknown }
 
-const isOurs = (h: HookEntry) => typeof h?.url === 'string' && h.url.startsWith(HOOK_PREFIX)
+type Headers = Record<string, unknown>
+const LOCAL_HOOK = /^http:\/\/127\.0\.0\.1:\d+\/hook\/[A-Za-z]+$/
+/** Ours: on the default port, or on any local port when it carries our token header (fallback port). */
+const isOurs = (h: HookEntry) =>
+  typeof h?.url === 'string' &&
+  (h.url.startsWith(HOOK_PREFIX) || (LOCAL_HOOK.test(h.url) && !!(h.headers as Headers | undefined)?.['X-Huddle-Token']))
 
 /** Returns a copy of `settings` with exactly one Agent Huddle hook per event and every other hook untouched. */
-export function mergeHuddleHooks(settings: object, opts: { token: string } | null): object {
+export function mergeHuddleHooks(settings: object, opts: { token: string; port?: number } | null): object {
   const out: any = structuredClone(settings ?? {})
   const hooks: Record<string, HookGroup[]> = out.hooks && typeof out.hooks === 'object' ? out.hooks : {}
 
@@ -46,10 +51,16 @@ export function mergeHuddleHooks(settings: object, opts: { token: string } | nul
       hooks: [
         {
           type: 'http',
-          url: `${HOOK_PREFIX}${event}`,
+          url: `${hookPrefix(opts!.port ?? HOOK_PORT)}${event}`,
           timeout: 600,
-          headers: { 'X-Huddle-Token': opts!.token, 'X-Huddle-Tab': '$HUDDLE_TAB' },
-          allowedEnvVars: ['HUDDLE_TAB']
+          headers: {
+            'X-Huddle-Token': opts!.token,
+            'X-Huddle-Tab': '$HUDDLE_TAB',
+            // Tell the widget where the session runs (VS Code, the Claude desktop app or a terminal) so jump can find it.
+            'X-Huddle-Entry': '$CLAUDE_CODE_ENTRYPOINT',
+            'X-Huddle-Term': '$TERM_PROGRAM'
+          },
+          allowedEnvVars: ['HUDDLE_TAB', 'CLAUDE_CODE_ENTRYPOINT', 'TERM_PROGRAM']
         }
       ]
     }
@@ -62,7 +73,7 @@ export function mergeHuddleHooks(settings: object, opts: { token: string } | nul
 }
 
 /** Merges our hooks into Claude Code's settings file. Never overwrites a file it can't parse. */
-export function installHooks(settingsPath: string, token: string): { ok: boolean; reason?: string } {
+export function installHooks(settingsPath: string, token: string, port = HOOK_PORT): { ok: boolean; reason?: string } {
   let current: object = {}
   if (existsSync(settingsPath)) {
     const raw = readFileSync(settingsPath, 'utf8')
@@ -78,7 +89,7 @@ export function installHooks(settingsPath: string, token: string): { ok: boolean
   } else {
     mkdirSync(dirname(settingsPath), { recursive: true })
   }
-  const merged = mergeHuddleHooks(current, { token })
+  const merged = mergeHuddleHooks(current, { token, port })
   writeFileSync(settingsPath, JSON.stringify(merged, null, 2) + '\n')
   return { ok: true }
 }

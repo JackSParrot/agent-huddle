@@ -1,7 +1,8 @@
 import http from 'node:http'
-import type { Decision, HookEvent, PendingView, Question } from '../shared/types'
+import type { Decision, HookEvent, PendingView, Question, SessionHost } from '../shared/types'
 import { PendingRegistry, toHookResponse } from './pending'
 import { describeTool } from './store'
+import { diffOf, suggestionLabel, usableSuggestions, type Suggestion } from './permission'
 import { log } from './log'
 
 export interface ServerOptions {
@@ -9,7 +10,7 @@ export interface ServerOptions {
   token: string
   registry: PendingRegistry
   timeoutMs: number
-  onEvent(ev: HookEvent, tabTag: string | null): void
+  onEvent(ev: HookEvent, tabTag: string | null, host: SessionHost): void
   /** Called when a request starts waiting on the user. */
   onHold(sessionId: string, view: PendingView): void
   /** Called when a held request is settled (by the user, timeout, or shutdown). */
@@ -34,6 +35,14 @@ function questionsOf(input: any): Question[] {
       description: typeof o?.description === 'string' ? o.description : undefined
     }))
   }))
+}
+
+/** Claude Code's entrypoint (claude-desktop, claude-vscode, cli…) and TERM_PROGRAM decide what "jump" brings forward. */
+export function hostOf(entry: string | null, term: string | null): SessionHost {
+  const e = (entry ?? '').toLowerCase()
+  if (e.includes('desktop')) return 'desktop'
+  if (e.includes('vscode') || (term ?? '').toLowerCase() === 'vscode') return 'vscode'
+  return 'terminal'
 }
 
 function tabHeader(v: string | string[] | undefined): string | null {
@@ -71,11 +80,12 @@ export function startServer(opts: ServerOptions): Promise<http.Server> {
       if (!ev || typeof ev !== 'object') return send(res, 400, {})
       ev.hook_event_name ||= m[1]
       const tab = tabHeader(req.headers['x-huddle-tab'])
+      const host = hostOf(tabHeader(req.headers['x-huddle-entry']), tabHeader(req.headers['x-huddle-term']))
 
       const sid = String(ev.session_id ?? '').slice(0, 8)
       log(`hook ${ev.hook_event_name}${ev.tool_name ? ' tool=' + ev.tool_name : ''} session=${sid}${ev.agent_id ? ' subagent' : ''}`)
       try {
-        opts.onEvent(ev, tab)
+        opts.onEvent(ev, tab, host)
       } catch (e) {
         console.error('[huddle] onEvent failed', e)
       }
@@ -84,11 +94,22 @@ export function startServer(opts: ServerOptions): Promise<http.Server> {
       const input: any = ev.tool_input ?? {}
       let event: 'PermissionRequest' | 'PreToolUse' | null = null
       let view: Omit<PendingView, 'id'> | null = null
+      let suggestions: Suggestion[] = []
       const interactive = toolName === 'AskUserQuestion' || toolName === 'ExitPlanMode'
       if (ev.hook_event_name === 'PermissionRequest' && !interactive) {
         // Questions and plans are handled at PreToolUse; if the user sent them to the terminal, let the terminal ask.
         event = 'PermissionRequest'
-        view = { kind: 'permission', toolName, summary: summarize(toolName, input) }
+        suggestions = usableSuggestions(ev.permission_suggestions)
+        const cwd = typeof ev.cwd === 'string' ? ev.cwd : ''
+        const diff = diffOf(toolName, input)
+        const file = typeof input.file_path === 'string' ? input.file_path : undefined
+        view = {
+          kind: 'permission',
+          toolName,
+          summary: summarize(toolName, input),
+          ...(diff ? { diff, file } : {}),
+          ...(suggestions.length ? { suggestions: suggestions.map((s) => suggestionLabel(s, cwd)) } : {})
+        }
       } else if (ev.hook_event_name === 'PreToolUse' && toolName === 'AskUserQuestion' && !ev.agent_id) {
         event = 'PreToolUse'
         view = { kind: 'question', toolName, summary: 'asks a question', questions: questionsOf(input) }
@@ -113,7 +134,7 @@ export function startServer(opts: ServerOptions): Promise<http.Server> {
       const ms = Date.now() - startedAt
       log(`release id=${held.id.slice(0, 8)} decision=${decision.kind} after=${ms}ms${closedByClient ? ' (Claude Code closed the request)' : ''}`)
       opts.onRelease(ev.session_id, held.view, decision)
-      send(res, 200, toHookResponse(event, decision, input))
+      send(res, 200, toHookResponse(event, decision, input, suggestions))
     })
   })
 

@@ -20,11 +20,25 @@ export interface Question {
   options: { label: string; description?: string }[]
 }
 
+export interface DiffLine {
+  kind: 'del' | 'add' | 'sep' | 'more'
+  text: string
+}
+
+/** Where the session runs, from Claude Code's environment: decides what "jump" brings forward. */
+export type SessionHost = 'terminal' | 'vscode' | 'desktop'
+
 export interface PendingView {
   id: string
   kind: 'permission' | 'question' | 'plan'
   toolName: string
   summary: string
+  /** File an edit/write touches, for the diff header. */
+  file?: string
+  /** Red/green preview for Edit, MultiEdit and Write. */
+  diff?: DiffLine[]
+  /** Labels for Claude Code's "Yes, and don't ask again" options, in order. */
+  suggestions?: string[]
   questions?: Question[]
   /** Plan markdown, for kind 'plan'. */
   plan?: string
@@ -42,6 +56,7 @@ export interface Session {
   terminal: TerminalInfo | null
   pending: PendingView | null
   tabTag: string | null
+  host: SessionHost
   flash: string | null
   /** Name the user typed in the widget; wins over the auto title from the first prompt. */
   customTitle: string | null
@@ -57,7 +72,7 @@ export type HookEvent = Record<string, unknown> & {
 }
 
 export type Decision =
-  | { kind: 'allow' }
+  | { kind: 'allow'; /** Index into the pending view's suggestions: allow and don't ask again. */ always?: number }
   | { kind: 'deny'; message?: string }
   | { kind: 'defer' }
   | { kind: 'answer'; answers: Record<string, string> }
@@ -80,4 +95,7 @@ export interface HuddleApi {
 }
 
 export const HOOK_PORT = 47321
-export const HOOK_PREFIX = `http://127.0.0.1:${HOOK_PORT}/hook/`
+/** Ports tried in order when the default one is taken by another app. */
+export const HOOK_PORT_RANGE = 20
+export const hookPrefix = (port: number) => `http://127.0.0.1:${port}/hook/`
+export const HOOK_PREFIX = hookPrefix(HOOK_PORT)

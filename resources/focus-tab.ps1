@@ -1,6 +1,9 @@
-# Focuses the Windows Terminal tab whose title contains one of the '|'-separated -Match strings (tried in order).
-# Exit codes: 0 = tab focused, 2 = no tab matched but a Windows Terminal window was brought forward, 1 = nothing found.
-param([string]$Match = '')
+# Brings a Claude Code session's window forward.
+#   -App terminal (default): focuses the Windows Terminal tab whose title contains one of the '|'-separated -Match strings.
+#   -App vscode: brings forward the VS Code window whose title contains one of the -Match strings (its folder).
+#   -App desktop: brings forward the Claude desktop app.
+# Exit codes: 0 = exact tab/window focused, 2 = no match but a window of that app was brought forward, 1 = nothing found.
+param([string]$Match = '', [string]$App = 'terminal')
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -13,6 +16,7 @@ Add-Type -Namespace Huddle -Name Win -MemberDefinition @'
 
 $AE = [System.Windows.Automation.AutomationElement]
 $Scope = [System.Windows.Automation.TreeScope]
+$matches_ = @($Match -split '\|' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 
 function Bring-Forward($window) {
   $h = [IntPtr]$window.Current.NativeWindowHandle
@@ -23,14 +27,52 @@ function Bring-Forward($window) {
   [Huddle.Win]::SetForegroundWindow($h) | Out-Null
 }
 
+# Top-level windows that belong to any process with one of these names.
+function Get-AppWindows([string[]]$names) {
+  $ids = @(Get-Process -Name $names -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+  if ($ids.Count -eq 0) { return @() }
+  @($AE::RootElement.FindAll($Scope::Children, [System.Windows.Automation.Condition]::TrueCondition) |
+    Where-Object { $ids -contains $_.Current.ProcessId -and $_.Current.Name })
+}
+
+# Brings forward the first window whose title contains a -Match string, else the first window.
+function Focus-ByTitle($windows, [string]$label) {
+  if ($windows.Count -eq 0) { Write-Output 'none'; exit 1 }
+  foreach ($m in $matches_) {
+    foreach ($w in $windows) {
+      $name = $w.Current.Name
+      if ($name.IndexOf($m, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        Bring-Forward $w
+        Write-Output "${label}:$name"
+        exit 0
+      }
+    }
+  }
+  Bring-Forward $windows[0]
+  Write-Output ("${label}-window; titles=" + (($windows | ForEach-Object { "[$($_.Current.Name)]" }) -join ' '))
+  exit 2
+}
+
+if ($App -eq 'vscode') {
+  Focus-ByTitle (Get-AppWindows @('Code', 'Code - Insiders', 'Cursor', 'Windsurf')) 'vscode'
+}
+
+if ($App -eq 'desktop') {
+  # The CLI is also claude.exe but has no window, so only the desktop app's window shows up here.
+  $windows = Get-AppWindows @('Claude')
+  if ($windows.Count -eq 0) { Write-Output 'none'; exit 1 }
+  Bring-Forward $windows[0]
+  Write-Output "desktop:$($windows[0].Current.Name)"
+  exit 0
+}
+
 $byClass = New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'CASCADIA_HOSTING_WINDOW_CLASS')
 $windows = @($AE::RootElement.FindAll($Scope::Children, $byClass))
 if ($windows.Count -eq 0) { Write-Output 'none'; exit 1 }
 
 $isTab = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem)
 
-foreach ($m in ($Match -split '\|')) {
-  if ([string]::IsNullOrWhiteSpace($m)) { continue }
+foreach ($m in $matches_) {
   foreach ($w in $windows) {
     foreach ($tab in @($w.FindAll($Scope::Descendants, $isTab))) {
       $name = $tab.Current.Name

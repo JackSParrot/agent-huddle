@@ -61,7 +61,7 @@ export function QuestionPanel({ pending }: { pending: PendingView }) {
         ))}
         <div className="flex gap-1.5">
           <Btn primary disabled={!complete} onClick={send}>Send</Btn>
-          <Btn onClick={() => api?.decide(pending.id, { kind: 'defer' })}>Answer in Terminal</Btn>
+          <Btn onClick={() => api?.decide(pending.id, { kind: 'defer' })}>Answer there</Btn>
         </div>
       </div>
     </motion.div>

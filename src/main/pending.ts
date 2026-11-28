@@ -52,11 +52,23 @@ export class PendingRegistry {
 }
 
 /** Translates a widget decision into the JSON body Claude Code expects from the hook. */
-export function toHookResponse(event: 'PermissionRequest' | 'PreToolUse', d: Decision, toolInput: any): object {
+export function toHookResponse(
+  event: 'PermissionRequest' | 'PreToolUse',
+  d: Decision,
+  toolInput: any,
+  suggestions: object[] = []
+): object {
   if (d.kind === 'defer') return {}
   if (event === 'PermissionRequest') {
-    if (d.kind === 'allow')
-      return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } }
+    if (d.kind === 'allow') {
+      const always = typeof d.always === 'number' ? suggestions[d.always] : undefined
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PermissionRequest',
+          decision: always ? { behavior: 'allow', updatedPermissions: [always] } : { behavior: 'allow' }
+        }
+      }
+    }
     if (d.kind === 'deny')
       return {
         hookSpecificOutput: {

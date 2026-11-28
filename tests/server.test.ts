@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { PendingRegistry, toHookResponse } from '../src/main/pending'
-import { startServer } from '../src/main/server'
+import { hostOf, startServer } from '../src/main/server'
 import type { HookEvent, PendingView } from '../src/shared/types'
 
 const TOKEN = 't0k'
@@ -11,14 +11,14 @@ afterEach(() => new Promise<void>((r) => (server ? server.close(() => r()) : r()
 
 async function boot(timeoutMs = 2000) {
   const registry = new PendingRegistry()
-  const events: { ev: HookEvent; tab: string | null }[] = []
+  const events: { ev: HookEvent; tab: string | null; host: string }[] = []
   const held: { sessionId: string; view: PendingView }[] = []
   server = await startServer({
     port: 0,
     token: TOKEN,
     registry,
     timeoutMs,
-    onEvent: (ev, tab) => events.push({ ev, tab }),
+    onEvent: (ev, tab, host) => events.push({ ev, tab, host }),
     onHold: (sessionId, view) => held.push({ sessionId, view }),
     onRelease: () => {}
   })
@@ -192,5 +192,56 @@ describe('toHookResponse PreToolUse deny without feedback', () => {
         permissionDecisionReason: 'The user wants to keep planning before you start.'
       }
     })
+  })
+})
+
+describe('always allow', () => {
+  const rule = { type: 'addRules', behavior: 'allow', destination: 'localSettings', rules: [{ toolName: 'Bash', ruleContent: 'npm test:*' }] }
+
+  it('sends the chosen suggestion back as updatedPermissions', () => {
+    expect(toHookResponse('PermissionRequest', { kind: 'allow', always: 0 }, {}, [rule])).toEqual({
+      hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow', updatedPermissions: [rule] } }
+    })
+    // an index with no suggestion behind it is a plain allow
+    expect(toHookResponse('PermissionRequest', { kind: 'allow', always: 3 }, {}, [rule])).toEqual({
+      hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } }
+    })
+  })
+
+  it('shows suggestions and a diff on the held request, and answers with the picked one', async () => {
+    const { registry, held, post } = await boot()
+    const deny = { type: 'addRules', behavior: 'deny', rules: [{ toolName: 'Bash' }] }
+    const res = post('PermissionRequest', {
+      tool_name: 'Edit',
+      tool_input: { file_path: '/x/src/a.ts', old_string: 'a', new_string: 'b' },
+      permission_suggestions: [deny, rule]
+    })
+    await waitFor(() => held.length === 1)
+    const view = held[0].view
+    expect(view.suggestions).toEqual(['Always · Bash(npm test:*)'])
+    expect(view.file).toBe('/x/src/a.ts')
+    expect(view.diff).toEqual([
+      { kind: 'del', text: 'a' },
+      { kind: 'add', text: 'b' }
+    ])
+    registry.resolve(view.id, { kind: 'allow', always: 0 })
+    expect(await (await res).json()).toEqual({
+      hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow', updatedPermissions: [rule] } }
+    })
+  })
+})
+
+describe('session host', () => {
+  it('reads where the session runs from the hook headers', async () => {
+    expect(hostOf('claude-desktop', null)).toBe('desktop')
+    expect(hostOf('claude-vscode', null)).toBe('vscode')
+    expect(hostOf('cli', 'vscode')).toBe('vscode')
+    expect(hostOf('cli', null)).toBe('terminal')
+    expect(hostOf(null, null)).toBe('terminal')
+
+    const { events, post } = await boot()
+    await post('SessionStart', {}, { 'X-Huddle-Token': TOKEN, 'X-Huddle-Entry': 'claude-desktop', 'X-Huddle-Term': '$TERM_PROGRAM' })
+    await post('SessionStart', {}, { 'X-Huddle-Token': TOKEN, 'X-Huddle-Entry': '$CLAUDE_CODE_ENTRYPOINT' })
+    expect(events.map((e) => e.host)).toEqual(['desktop', 'terminal'])
   })
 })

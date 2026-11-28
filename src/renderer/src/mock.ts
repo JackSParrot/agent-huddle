@@ -15,6 +15,7 @@ export function installMock(): void {
     terminal: null,
     pending: null,
     tabTag: null,
+    host: 'terminal',
     flash: null,
     customTitle: null,
     transcriptPath: null,
@@ -53,7 +54,19 @@ export function installMock(): void {
               activity: 'needs permission',
               tasks: tasks(2, 6, 'Fixing hero layout'),
               status: 'needs-permission',
-              pending: { id: 'p1', kind: 'permission', toolName: 'Bash', summary: 'Bash: npx vercel deploy --prebuilt' }
+              pending: {
+                id: 'p1',
+                kind: 'permission',
+                toolName: 'Edit',
+                summary: 'Edit: Editing Hero.tsx',
+                file: String.raw`C:\code\octo-landing\src\Hero.tsx`,
+                diff: [
+                  { kind: 'del', text: '  <h1 className="text-4xl">Ship faster</h1>' },
+                  { kind: 'add', text: '  <h1 className="text-5xl font-bold">Ship faster</h1>' },
+                  { kind: 'add', text: '  <p className="mt-2 text-muted">No config needed.</p>' }
+                ],
+                suggestions: ['Yes + auto-accept edits (this session)', 'Always · allow folder src']
+              }
             }),
             base('c3', {
               title: 'Trade invite emails',

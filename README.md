@@ -1,11 +1,12 @@
 # Agent Huddle
 
-A small always-on-top widget for Windows that keeps an eye on every Claude Code session you have running, across Windows Terminal tabs and git worktrees.
+A small always-on-top widget for Windows that keeps an eye on every Claude Code session you have running, across Windows Terminal tabs, VS Code, the Claude desktop app and git worktrees.
 
 - See every session: what it's doing, its task progress, and its branch. Sessions are named after their folder; click the pencil to rename one.
 - Click a session to see its task list and the last terminal command step by step.
 - **Allow / Deny** permission prompts and **answer Claude's questions** without leaving what you're doing.
-- **Jump** straight to the session's Windows Terminal tab.
+- File edits show as a **red/green diff**, and Claude Code's own **"Yes, and don't ask again"** options (always allow a command, a folder, auto-accept edits) are one click away.
+- **Jump** straight to the session: its Windows Terminal tab, its VS Code window (matched by folder) or the Claude desktop app.
 - A soft chime when a session needs you (mute it from the header).
 
 ## Install (any Windows laptop)
@@ -36,7 +37,7 @@ Then run `ch` instead of `claude`.
 
 ## How it works
 
-Claude Code sends HTTP hooks to `127.0.0.1:47321` (local only, token-protected). For permission prompts and questions, Agent Huddle holds the hook open until you choose. **In Terminal** (or no answer within 5 minutes) hands the prompt back to the terminal as usual.
+Claude Code sends HTTP hooks to `127.0.0.1:47321` (local only, token-protected). For permission prompts and questions, Agent Huddle holds the hook open until you choose. **Answer there** (or no answer within 5 minutes) hands the prompt back to the terminal, VS Code or the desktop app as usual. The hooks also pass Claude Code's `CLAUDE_CODE_ENTRYPOINT` and `TERM_PROGRAM` so the widget knows where each session runs.
 
 ## Develop
 

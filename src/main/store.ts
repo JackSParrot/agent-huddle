@@ -1,4 +1,4 @@
-import type { HookEvent, PendingView, Session, TaskItem } from '../shared/types'
+import type { HookEvent, PendingView, Session, SessionHost, TaskItem } from '../shared/types'
 
 const TITLE_MAX = 48
 const OUTPUT_TAIL = 2000
@@ -39,7 +39,7 @@ export function describeTool(name: string, input: any): string {
   }
 }
 
-function blank(ev: HookEvent, tabTag: string | null, now: number): Session {
+function blank(ev: HookEvent, tabTag: string | null, now: number, host: SessionHost): Session {
   const cwd = str(ev.cwd)
   return {
     id: ev.session_id,
@@ -53,6 +53,7 @@ function blank(ev: HookEvent, tabTag: string | null, now: number): Session {
     terminal: null,
     pending: null,
     tabTag,
+    host,
     flash: null,
     customTitle: null,
     transcriptPath: str(ev.transcript_path) || null,
@@ -70,7 +71,8 @@ export function reduce(
   sessions: Map<string, Session>,
   ev: HookEvent,
   tabTag: string | null,
-  now: number
+  now: number,
+  host: SessionHost = 'terminal'
 ): Map<string, Session> {
   if (!ev?.session_id) return sessions
   const next = new Map(sessions)
@@ -82,7 +84,7 @@ export function reduce(
   }
 
   const prev = next.get(ev.session_id)
-  let s: Session = prev ? { ...prev } : blank(ev, tabTag, now)
+  let s: Session = prev ? { ...prev } : blank(ev, tabTag, now, host)
   if (tabTag && !s.tabTag) s.tabTag = tabTag
   if (typeof ev.transcript_path === 'string' && ev.transcript_path && !ev.agent_id) s.transcriptPath = ev.transcript_path
   if (!s.cwd && ev.cwd) {

@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import type { PendingView } from '@shared/types'
 import { Btn } from './PermissionPanel'
 
-/** Claude's plan, with Approve / Revise (optional feedback) / In Terminal. */
+/** Claude's plan, with Approve / Revise (optional feedback) / Answer there. */
 export function PlanPanel({ pending }: { pending: PendingView }) {
   const api = window.huddle
   const [feedbackOpen, setFeedbackOpen] = useState(false)
@@ -41,7 +41,7 @@ export function PlanPanel({ pending }: { pending: PendingView }) {
             <>
               <Btn primary onClick={() => api?.decide(pending.id, { kind: 'allow' })}>Approve</Btn>
               <Btn onClick={() => setFeedbackOpen(true)}>Revise</Btn>
-              <Btn onClick={() => api?.decide(pending.id, { kind: 'defer' })}>In Terminal</Btn>
+              <Btn onClick={() => api?.decide(pending.id, { kind: 'defer' })}>Answer there</Btn>
             </>
           ) : (
             <>

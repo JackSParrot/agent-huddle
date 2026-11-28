@@ -1,7 +1,7 @@
 import { app, ipcMain, type BrowserWindow, type Tray } from 'electron'
 import { basename, join } from 'node:path'
-import type { Decision, HookEvent, HuddleState, PendingView, Session } from '../shared/types'
-import { HOOK_PORT } from '../shared/types'
+import type { Decision, HookEvent, HuddleState, PendingView, Session, SessionHost } from '../shared/types'
+import { HOOK_PORT, HOOK_PORT_RANGE } from '../shared/types'
 import { claudeSettingsPath, configDir, loadConfig } from './config'
 import { NameStore } from './names'
 import { readBranch } from './git'
@@ -40,15 +40,35 @@ function emit() {
   }, 50)
 }
 
+let port: number | null = null
+
 function connectClaude(token: string) {
-  const r = installHooks(claudeSettingsPath(), token)
+  if (port === null) return
+  const r = installHooks(claudeSettingsPath(), token, port)
   notice = r.ok ? null : `Couldn't connect to Claude Code: ${r.reason}`
   emit()
 }
 
-function onEvent(ev: HookEvent, tab: string | null) {
+/** Listens on the default port, or the next free one if another app has it; hooks then point there. */
+async function listen(token: string): Promise<void> {
+  let lastError = ''
+  for (let p = HOOK_PORT; p < HOOK_PORT + HOOK_PORT_RANGE; p++) {
+    try {
+      await startServer({ port: p, token, registry, timeoutMs: HOLD_TIMEOUT_MS, onEvent, onHold, onRelease })
+      port = p
+      log(`listening on 127.0.0.1:${p}${p !== HOOK_PORT ? ` (port ${HOOK_PORT} was busy)` : ''}`)
+      return
+    } catch (e) {
+      lastError = (e as Error).message
+    }
+  }
+  notice = `Ports ${HOOK_PORT}-${HOOK_PORT + HOOK_PORT_RANGE - 1} are all busy, so sessions can't report in. (${lastError})`
+  emit()
+}
+
+function onEvent(ev: HookEvent, tab: string | null, host: SessionHost) {
   const isNew = !sessions.has(ev.session_id)
-  sessions = reduce(sessions, ev, tab, Date.now())
+  sessions = reduce(sessions, ev, tab, Date.now(), host)
   if (ev.hook_event_name === 'SessionEnd') registry.resolveSession(ev.session_id, { kind: 'defer' })
   const s = sessions.get(ev.session_id)
   if (s && (isNew || ev.hook_event_name === 'SessionStart' || ev.hook_event_name === 'UserPromptSubmit')) {
@@ -68,7 +88,7 @@ function onHold(sessionId: string, view: PendingView) {
 
 function flashFor(view: PendingView, d: Decision): string | null {
   if (view.kind === 'plan') return d.kind === 'allow' ? 'Plan approved ✓' : d.kind === 'deny' ? 'Keeps planning' : null
-  if (d.kind === 'allow') return 'Allowed ✓'
+  if (d.kind === 'allow') return typeof d.always === 'number' ? 'Always allowed ✓' : 'Allowed ✓'
   if (d.kind === 'deny') return 'Denied'
   if (d.kind === 'answer') {
     const first = Object.values(d.answers)[0]
@@ -105,14 +125,8 @@ app.whenReady().then(async () => {
     }
   })
 
+  await listen(cfg.token)
   connectClaude(cfg.token)
-
-  try {
-    await startServer({ port: HOOK_PORT, token: cfg.token, registry, timeoutMs: HOLD_TIMEOUT_MS, onEvent, onHold, onRelease })
-  } catch (e) {
-    notice = `Port ${HOOK_PORT} is busy, so sessions can't report in. (${(e as Error).message})`
-    emit()
-  }
 
   tray = createTray(win, {
     onReconnect: () => connectClaude(loadConfig().token),

@@ -9,13 +9,31 @@ files:
 extraResources:
   - from: resources
     to: .
-    filter: ["focus-tab.ps1", "tray.png", "tray@2x.png", "icon.png"]
+    filter: ["focus-tab.ps1", "tray.png", "tray@2x.png", "trayTemplate.png", "trayTemplate@2x.png", "icon.png"]
 win:
   target:
     - target: nsis
       arch: [x64]
   icon: build/icon.ico
   artifactName: "Agent-Huddle-Setup-${version}.${ext}"
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  icon: build/icon-mac.png
+  category: public.app-category.developer-tools
+  # Ad-hoc signature: no Apple Developer account needed, and Apple Silicon requires at least this.
+  # The first launch still needs right-click → Open (or System Settings → Privacy & Security → Open Anyway).
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  artifactName: "Agent-Huddle-${version}-mac-${arch}.${ext}"
+  extendInfo:
+    LSUIElement: true
+dmg:
+  artifactName: "Agent-Huddle-${version}-${arch}.${ext}"
 nsis:
   oneClick: true
   perMachine: false
@@ -26,6 +44,6 @@ nsis:
   deleteAppDataOnUninstall: false
 publish:
   provider: github
-  owner: frankdso
+  owner: JackSParrot
   repo: agent-huddle
 

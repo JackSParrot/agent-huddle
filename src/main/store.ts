@@ -39,7 +39,7 @@ export function describeTool(name: string, input: any): string {
   }
 }
 
-function blank(ev: HookEvent, tabTag: string | null, now: number, host: SessionHost): Session {
+function blank(ev: HookEvent, tabTag: string | null, now: number, host: SessionHost, app: string | null): Session {
   const cwd = str(ev.cwd)
   return {
     id: ev.session_id,
@@ -54,6 +54,7 @@ function blank(ev: HookEvent, tabTag: string | null, now: number, host: SessionH
     pending: null,
     tabTag,
     host,
+    app,
     flash: null,
     customTitle: null,
     transcriptPath: str(ev.transcript_path) || null,
@@ -72,7 +73,8 @@ export function reduce(
   ev: HookEvent,
   tabTag: string | null,
   now: number,
-  host: SessionHost = 'terminal'
+  host: SessionHost = 'terminal',
+  app: string | null = null
 ): Map<string, Session> {
   if (!ev?.session_id) return sessions
   const next = new Map(sessions)
@@ -84,8 +86,9 @@ export function reduce(
   }
 
   const prev = next.get(ev.session_id)
-  let s: Session = prev ? { ...prev } : blank(ev, tabTag, now, host)
+  let s: Session = prev ? { ...prev } : blank(ev, tabTag, now, host, app)
   if (tabTag && !s.tabTag) s.tabTag = tabTag
+  if (app && !s.app) s.app = app
   if (typeof ev.transcript_path === 'string' && ev.transcript_path && !ev.agent_id) s.transcriptPath = ev.transcript_path
   if (!s.cwd && ev.cwd) {
     s.cwd = str(ev.cwd)

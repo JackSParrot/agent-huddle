@@ -58,9 +58,11 @@ export function mergeHuddleHooks(settings: object, opts: { token: string; port?:
             'X-Huddle-Tab': '$HUDDLE_TAB',
             // Tell the widget where the session runs (VS Code, the Claude desktop app or a terminal) so jump can find it.
             'X-Huddle-Entry': '$CLAUDE_CODE_ENTRYPOINT',
-            'X-Huddle-Term': '$TERM_PROGRAM'
+            'X-Huddle-Term': '$TERM_PROGRAM',
+            // macOS: the bundle id of the app the shell runs in (Terminal, iTerm, VS Code…), so jump can open it.
+            'X-Huddle-Bundle': '$__CFBundleIdentifier'
           },
-          allowedEnvVars: ['HUDDLE_TAB', 'CLAUDE_CODE_ENTRYPOINT', 'TERM_PROGRAM']
+          allowedEnvVars: ['HUDDLE_TAB', 'CLAUDE_CODE_ENTRYPOINT', 'TERM_PROGRAM', '__CFBundleIdentifier']
         }
       ]
     }

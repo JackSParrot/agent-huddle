@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 
 export interface HuddleConfig {
   token: string
-  /** Start with Windows. Re-applied on every launch so it always points at the current exe. */
+  /** Start at login. Re-applied on every launch so on Windows it always points at the current exe. */
   autostart: boolean
 }
 

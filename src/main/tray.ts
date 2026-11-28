@@ -6,8 +6,23 @@ export function iconPath(name: string): string {
   return app.isPackaged ? join(process.resourcesPath, name) : join(app.getAppPath(), 'resources', name)
 }
 
+const isMac = process.platform === 'darwin'
+
+/** Start at login; Windows needs the exe path so it follows updates, macOS registers the app bundle itself. */
+export function setStartAtLogin(on: boolean): void {
+  app.setLoginItemSettings(isMac ? { openAtLogin: on } : { openAtLogin: on, path: process.execPath })
+}
+
+function trayImage() {
+  if (!isMac) return nativeImage.createFromPath(iconPath('tray.png'))
+  // Black template image: macOS tints it to match a light or dark menu bar.
+  const img = nativeImage.createFromPath(iconPath('trayTemplate.png'))
+  img.setTemplateImage(true)
+  return img
+}
+
 export function createTray(win: BrowserWindow, opts: { onReconnect(): void; onQuit(): void }): Tray {
-  const tray = new Tray(nativeImage.createFromPath(iconPath('tray.png')))
+  const tray = new Tray(trayImage())
   tray.setToolTip(`Agent Huddle v${app.getVersion()}`)
 
   const toggle = () => (win.isVisible() ? win.hide() : win.showInactive())
@@ -17,11 +32,11 @@ export function createTray(win: BrowserWindow, opts: { onReconnect(): void; onQu
       { label: win.isVisible() ? 'Hide widget' : 'Show widget', click: () => { toggle(); tray.setContextMenu(build()) } },
       { type: 'separator' },
       {
-        label: 'Start with Windows',
+        label: isMac ? 'Start at login' : 'Start with Windows',
         type: 'checkbox',
         checked: app.getLoginItemSettings().openAtLogin,
         click: (item) => {
-          app.setLoginItemSettings({ openAtLogin: item.checked, path: process.execPath })
+          setStartAtLogin(item.checked)
           saveConfig({ ...loadConfig(), autostart: item.checked })
         }
       },
@@ -34,7 +49,8 @@ export function createTray(win: BrowserWindow, opts: { onReconnect(): void; onQu
     ])
 
   tray.setContextMenu(build())
-  tray.on('click', toggle)
+  // On macOS a click opens the menu (the usual menu bar behaviour); on Windows it shows or hides the widget.
+  if (!isMac) tray.on('click', toggle)
   win.on('show', () => tray.setContextMenu(build()))
   win.on('hide', () => tray.setContextMenu(build()))
   return tray

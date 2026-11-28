@@ -11,7 +11,7 @@ import { log } from './log'
 import { PendingRegistry } from './pending'
 import { startServer } from './server'
 import { reduce, withPending, withTitle } from './store'
-import { createTray } from './tray'
+import { createTray, setStartAtLogin } from './tray'
 import { createWidget, fitHeight } from './window'
 
 const HOLD_TIMEOUT_MS = 300_000
@@ -66,9 +66,9 @@ async function listen(token: string): Promise<void> {
   emit()
 }
 
-function onEvent(ev: HookEvent, tab: string | null, host: SessionHost) {
+function onEvent(ev: HookEvent, tab: string | null, host: SessionHost, appId: string | null) {
   const isNew = !sessions.has(ev.session_id)
-  sessions = reduce(sessions, ev, tab, Date.now(), host)
+  sessions = reduce(sessions, ev, tab, Date.now(), host, appId)
   if (ev.hook_event_name === 'SessionEnd') registry.resolveSession(ev.session_id, { kind: 'defer' })
   const s = sessions.get(ev.session_id)
   if (s && (isNew || ev.hook_event_name === 'SessionStart' || ev.hook_event_name === 'UserPromptSubmit')) {
@@ -112,10 +112,12 @@ function onRelease(sessionId: string, view: PendingView, d: Decision) {
 }
 
 app.whenReady().then(async () => {
-  app.setAppUserModelId('com.frankdso.agenthuddle')
+  if (process.platform === 'win32') app.setAppUserModelId('com.frankdso.agenthuddle')
+  // macOS: live in the menu bar only, no Dock icon (the packaged app also sets LSUIElement).
+  if (process.platform === 'darwin') app.dock?.hide()
   log(`start v${app.getVersion()} exe=${process.execPath}`)
   const cfg = loadConfig()
-  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: cfg.autostart, path: process.execPath })
+  if (app.isPackaged) setStartAtLogin(cfg.autostart)
 
   win = createWidget()
   win.on('close', (e) => {

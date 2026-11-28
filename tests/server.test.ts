@@ -11,14 +11,14 @@ afterEach(() => new Promise<void>((r) => (server ? server.close(() => r()) : r()
 
 async function boot(timeoutMs = 2000) {
   const registry = new PendingRegistry()
-  const events: { ev: HookEvent; tab: string | null; host: string }[] = []
+  const events: { ev: HookEvent; tab: string | null; host: string; app: string | null }[] = []
   const held: { sessionId: string; view: PendingView }[] = []
   server = await startServer({
     port: 0,
     token: TOKEN,
     registry,
     timeoutMs,
-    onEvent: (ev, tab, host) => events.push({ ev, tab, host }),
+    onEvent: (ev, tab, host, app) => events.push({ ev, tab, host, app }),
     onHold: (sessionId, view) => held.push({ sessionId, view }),
     onRelease: () => {}
   })
@@ -243,5 +243,8 @@ describe('session host', () => {
     await post('SessionStart', {}, { 'X-Huddle-Token': TOKEN, 'X-Huddle-Entry': 'claude-desktop', 'X-Huddle-Term': '$TERM_PROGRAM' })
     await post('SessionStart', {}, { 'X-Huddle-Token': TOKEN, 'X-Huddle-Entry': '$CLAUDE_CODE_ENTRYPOINT' })
     expect(events.map((e) => e.host)).toEqual(['desktop', 'terminal'])
+    await post('SessionStart', {}, { 'X-Huddle-Token': TOKEN, 'X-Huddle-Term': 'iTerm.app', 'X-Huddle-Bundle': 'com.googlecode.iterm2' })
+    await post('SessionStart', {}, { 'X-Huddle-Token': TOKEN, 'X-Huddle-Term': 'Apple_Terminal', 'X-Huddle-Bundle': '$__CFBundleIdentifier' })
+    expect(events.map((e) => e.app)).toEqual([null, null, 'com.googlecode.iterm2', 'Apple_Terminal'])
   })
 })

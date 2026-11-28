@@ -9,8 +9,24 @@ permissions:
   contents: write
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+            files: |
+              dist/Agent-Huddle-Setup-*.exe
+              dist/Agent-Huddle-Setup-*.exe.blockmap
+              dist/latest.yml
+          - os: macos-latest
+            target: --mac
+            files: |
+              dist/Agent-Huddle-*.dmg
+              dist/Agent-Huddle-*-mac-*.zip
+              dist/latest-mac.yml
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -21,20 +37,33 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npx electron-vite build
-      - run: npx electron-builder --win --publish never
-      # Publish in one step: creates the tag and release if needed, then uploads all files.
-      # (electron-builder's own publisher uploads in parallel and can create duplicate releases.)
+      - run: npx electron-builder ${{ matrix.target }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+  # Publish once both installers are built: creates the tag and release if needed, then uploads every file.
+  # (electron-builder's own publisher uploads in parallel and can create duplicate releases.)
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       - name: Publish GitHub release
-        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION="$(node -p "require('./package.json').version")"
           TAG="v$VERSION"
-          FILES=(dist/Agent-Huddle-Setup-"$VERSION".exe dist/Agent-Huddle-Setup-"$VERSION".exe.blockmap dist/latest.yml)
-          ls -la "${FILES[@]}"
+          ls -la dist
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${FILES[@]}" --clobber
+            gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" "${FILES[@]}" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
           fi

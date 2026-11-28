@@ -1,25 +1,35 @@
 # Agent Huddle
 
-A small always-on-top widget for Windows that keeps an eye on every Claude Code session you have running, across Windows Terminal tabs, VS Code, the Claude desktop app and git worktrees.
+A small always-on-top widget for **Windows and macOS** that keeps an eye on every Claude Code session you have running, across terminal tabs, VS Code, the Claude desktop app and git worktrees.
 
 - See every session: what it's doing, its task progress, and its branch. Sessions are named after their folder; click the pencil to rename one.
 - Click a session to see its task list and the last terminal command step by step.
 - **Allow / Deny** permission prompts and **answer Claude's questions** without leaving what you're doing.
 - File edits show as a **red/green diff**, and Claude Code's own **"Yes, and don't ask again"** options (always allow a command, a folder, auto-accept edits) are one click away.
-- **Jump** straight to the session: its Windows Terminal tab, its VS Code window (matched by folder) or the Claude desktop app.
+- **Jump** straight to the session. On Windows: its Windows Terminal tab, its VS Code window (matched by folder) or the Claude desktop app. On macOS: the app it runs in (Terminal, iTerm, VS Code, the Claude desktop app…).
 - A soft chime when a session needs you (mute it from the header).
 
-## Install (any Windows laptop)
+## Install on Windows
 
-1. Open the [Releases page](https://github.com/frankdso/agent-huddle/releases) and download `Agent-Huddle-Setup-x.y.z.exe`.
+1. Open the [Releases page](https://github.com/JackSParrot/agent-huddle/releases) and download `Agent-Huddle-Setup-x.y.z.exe`.
 2. Run it. Windows SmartScreen may warn because the app isn't code-signed: click **More info → Run anyway**.
 3. That's it. Agent Huddle opens in the top-right corner, adds itself to Start and the desktop, and starts with Windows (turn that off from the tray icon).
+
+## Install on macOS
+
+1. From the [Releases page](https://github.com/JackSParrot/agent-huddle/releases) download `Agent-Huddle-x.y.z-arm64.dmg` (Apple Silicon) or `-x64.dmg` (Intel), open it and drag Agent Huddle to Applications.
+2. The app isn't notarized, so the first time **right-click it → Open → Open** (or System Settings → Privacy & Security → **Open Anyway**). If macOS says the app "is damaged", run `xattr -dr com.apple.quarantine "/Applications/Agent Huddle.app"` once.
+3. It lives in the menu bar (no Dock icon) and opens in the top-right corner. Click the menu bar icon to hide it, show it, or turn off **Start at login**.
+
+Or build it on the Mac itself, which skips the Gatekeeper warning: `npm install && npm run dist:mac`, then open `dist/mac-arm64/Agent Huddle.app`.
+
+## How it connects
 
 On launch it connects itself to Claude Code by adding a few hooks to `~/.claude/settings.json` (your original file is backed up once as `settings.json.huddle-backup`). When you quit it from the tray, it takes those hooks back out, so Claude Code behaves exactly as before.
 
 Sessions started **before** Agent Huddle was running won't show up until you restart them.
 
-## Getting "jump to tab" exactly right
+## Getting "jump to tab" exactly right (Windows)
 
 Agent Huddle finds a session's tab by matching its title. By default it matches the folder name, which works when each tab is in a different folder or worktree. For exact matching, even with several sessions in the same folder, start Claude with this tiny `ch` launcher. Add it to your PowerShell profile (`notepad $PROFILE`):
 
@@ -37,7 +47,7 @@ Then run `ch` instead of `claude`.
 
 ## How it works
 
-Claude Code sends HTTP hooks to `127.0.0.1:47321` (local only, token-protected). For permission prompts and questions, Agent Huddle holds the hook open until you choose. **Answer there** (or no answer within 5 minutes) hands the prompt back to the terminal, VS Code or the desktop app as usual. The hooks also pass Claude Code's `CLAUDE_CODE_ENTRYPOINT` and `TERM_PROGRAM` so the widget knows where each session runs.
+Claude Code sends HTTP hooks to `127.0.0.1:47321` (local only, token-protected; if another app has that port it uses the next free one and points the hooks there). For permission prompts and questions, Agent Huddle holds the hook open until you choose. **Answer there** (or no answer within 5 minutes) hands the prompt back to the terminal, VS Code or the desktop app as usual. The hooks also pass Claude Code's `CLAUDE_CODE_ENTRYPOINT` and `TERM_PROGRAM` (and on macOS `__CFBundleIdentifier`) so the widget knows where each session runs.
 
 ## Develop
 
@@ -45,7 +55,7 @@ Claude Code sends HTTP hooks to `127.0.0.1:47321` (local only, token-protected).
 npm install
 npm run dev        # run the widget with hot reload
 npm test           # unit + integration tests
-npm run dist       # build the Windows installer into dist/
+npm run dist       # build the installer for this OS into dist/ (or dist:win / dist:mac)
 ```
 
-Releases: bump `version` in `package.json`, push, then either push a tag like `v0.2.0` or click **Run workflow** on the Release action. GitHub Actions builds the installer and publishes it (tag + release + files) in one step.
+Releases: bump `version` in `package.json`, push, then either push a tag like `v0.2.0` or click **Run workflow** on the Release action. GitHub Actions builds the Windows installer and the macOS .dmg/.zip, then publishes them (tag + release + files) in one step.

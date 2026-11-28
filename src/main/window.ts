@@ -32,7 +32,8 @@ export function createWidget(): BrowserWindow {
     }
   })
   win.setAlwaysOnTop(true, 'floating')
-  win.setVisibleOnAllWorkspaces(true)
+  // macOS: follow you across Spaces and over full-screen apps.
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
 
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else win.loadFile(join(__dirname, '../renderer/index.html'))

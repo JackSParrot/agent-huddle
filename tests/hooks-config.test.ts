@@ -22,9 +22,10 @@ describe('mergeHuddleHooks', () => {
           'X-Huddle-Token': TOKEN,
           'X-Huddle-Tab': '$HUDDLE_TAB',
           'X-Huddle-Entry': '$CLAUDE_CODE_ENTRYPOINT',
-          'X-Huddle-Term': '$TERM_PROGRAM'
+          'X-Huddle-Term': '$TERM_PROGRAM',
+          'X-Huddle-Bundle': '$__CFBundleIdentifier'
         },
-        allowedEnvVars: ['HUDDLE_TAB', 'CLAUDE_CODE_ENTRYPOINT', 'TERM_PROGRAM']
+        allowedEnvVars: ['HUDDLE_TAB', 'CLAUDE_CODE_ENTRYPOINT', 'TERM_PROGRAM', '__CFBundleIdentifier']
       })
     }
     expect(out.hooks.PreToolUse[0].matcher).toBe('*')

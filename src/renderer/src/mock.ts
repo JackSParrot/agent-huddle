@@ -16,6 +16,7 @@ export function installMock(): void {
     pending: null,
     tabTag: null,
     host: 'terminal',
+    app: null,
     flash: null,
     customTitle: null,
     transcriptPath: null,

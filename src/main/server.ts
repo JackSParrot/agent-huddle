@@ -10,7 +10,7 @@ export interface ServerOptions {
   token: string
   registry: PendingRegistry
   timeoutMs: number
-  onEvent(ev: HookEvent, tabTag: string | null, host: SessionHost): void
+  onEvent(ev: HookEvent, tabTag: string | null, host: SessionHost, app: string | null): void
   /** Called when a request starts waiting on the user. */
   onHold(sessionId: string, view: PendingView): void
   /** Called when a held request is settled (by the user, timeout, or shutdown). */
@@ -80,12 +80,14 @@ export function startServer(opts: ServerOptions): Promise<http.Server> {
       if (!ev || typeof ev !== 'object') return send(res, 400, {})
       ev.hook_event_name ||= m[1]
       const tab = tabHeader(req.headers['x-huddle-tab'])
-      const host = hostOf(tabHeader(req.headers['x-huddle-entry']), tabHeader(req.headers['x-huddle-term']))
+      const term = tabHeader(req.headers['x-huddle-term'])
+      const host = hostOf(tabHeader(req.headers['x-huddle-entry']), term)
+      const app = tabHeader(req.headers['x-huddle-bundle']) ?? term
 
       const sid = String(ev.session_id ?? '').slice(0, 8)
       log(`hook ${ev.hook_event_name}${ev.tool_name ? ' tool=' + ev.tool_name : ''} session=${sid}${ev.agent_id ? ' subagent' : ''}`)
       try {
-        opts.onEvent(ev, tab, host)
+        opts.onEvent(ev, tab, host, app)
       } catch (e) {
         console.error('[huddle] onEvent failed', e)
       }

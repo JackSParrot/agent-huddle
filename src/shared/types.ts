@@ -57,6 +57,8 @@ export interface Session {
   pending: PendingView | null
   tabTag: string | null
   host: SessionHost
+  /** The app the session runs in: its macOS bundle id (com.apple.Terminal…) or TERM_PROGRAM. */
+  app: string | null
   flash: string | null
   /** Name the user typed in the widget; wins over the auto title from the first prompt. */
   customTitle: string | null

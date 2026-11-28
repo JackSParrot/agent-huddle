@@ -15,6 +15,8 @@ import { createTray, setStartAtLogin } from './tray'
 import { createWidget, fitHeight } from './window'
 
 const HOLD_TIMEOUT_MS = 300_000
+/** Permission cards wait this long, so ones auto mode or the desktop app settles on their own never show. */
+const SHOW_DELAY_MS = 2500
 const FLASH_MS = 2500
 
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -54,7 +56,7 @@ async function listen(token: string): Promise<void> {
   let lastError = ''
   for (let p = HOOK_PORT; p < HOOK_PORT + HOOK_PORT_RANGE; p++) {
     try {
-      await startServer({ port: p, token, registry, timeoutMs: HOLD_TIMEOUT_MS, onEvent, onHold, onRelease })
+      await startServer({ port: p, token, registry, timeoutMs: HOLD_TIMEOUT_MS, showDelayMs: SHOW_DELAY_MS, onEvent, onHold, onRelease })
       port = p
       log(`listening on 127.0.0.1:${p}${p !== HOOK_PORT ? ` (port ${HOOK_PORT} was busy)` : ''}`)
       return

@@ -8,6 +8,7 @@ export const HUDDLE_EVENTS = [
   'UserPromptSubmit',
   'PreToolUse',
   'PostToolUse',
+  'PostToolUseFailure',
   'PermissionRequest',
   'TaskCreated',
   'TaskCompleted',
@@ -15,7 +16,7 @@ export const HUDDLE_EVENTS = [
   'Notification'
 ] as const
 
-const TOOL_EVENTS = new Set(['PreToolUse', 'PostToolUse', 'PermissionRequest'])
+const TOOL_EVENTS = new Set(['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest'])
 
 type HookEntry = { type?: string; url?: string; [k: string]: unknown }
 type HookGroup = { matcher?: string; hooks?: HookEntry[]; [k: string]: unknown }

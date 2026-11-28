@@ -9,18 +9,20 @@ const TOKEN = 't0k'
 let server: Server | null = null
 afterEach(() => new Promise<void>((r) => (server ? server.close(() => r()) : r())))
 
-async function boot(timeoutMs = 2000) {
+async function boot(timeoutMs = 2000, showDelayMs = 0) {
   const registry = new PendingRegistry()
   const events: { ev: HookEvent; tab: string | null; host: string; app: string | null }[] = []
   const held: { sessionId: string; view: PendingView }[] = []
+  const released: { sessionId: string; view: PendingView }[] = []
   server = await startServer({
     port: 0,
     token: TOKEN,
     registry,
     timeoutMs,
+    showDelayMs,
     onEvent: (ev, tab, host, app) => events.push({ ev, tab, host, app }),
     onHold: (sessionId, view) => held.push({ sessionId, view }),
-    onRelease: () => {}
+    onRelease: (sessionId, view) => released.push({ sessionId, view })
   })
   const port = (server.address() as AddressInfo).port
   const post = (event: string, body: object, headers: Record<string, string> = { 'X-Huddle-Token': TOKEN }) =>
@@ -29,7 +31,7 @@ async function boot(timeoutMs = 2000) {
       headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify({ hook_event_name: event, session_id: 's1', cwd: '/x', ...body })
     })
-  return { registry, events, held, post }
+  return { registry, events, held, released, post }
 }
 
 const waitFor = async (fn: () => boolean) => {
@@ -246,5 +248,57 @@ describe('session host', () => {
     await post('SessionStart', {}, { 'X-Huddle-Token': TOKEN, 'X-Huddle-Term': 'iTerm.app', 'X-Huddle-Bundle': 'com.googlecode.iterm2' })
     await post('SessionStart', {}, { 'X-Huddle-Token': TOKEN, 'X-Huddle-Term': 'Apple_Terminal', 'X-Huddle-Bundle': '$__CFBundleIdentifier' })
     expect(events.map((e) => e.app)).toEqual([null, null, 'com.googlecode.iterm2', 'Apple_Terminal'])
+  })
+})
+
+describe('requests decided elsewhere', () => {
+  const tool = { tool_name: 'Read', tool_input: { file_path: '/x/a.ts' } }
+
+  it('settles a held request when its tool runs anyway (matched by tool + input)', async () => {
+    const { held, post } = await boot()
+    const res = post('PermissionRequest', tool)
+    await waitFor(() => held.length === 1)
+    await post('PostToolUse', { ...tool, tool_response: 'ok' })
+    expect(await (await res).json()).toEqual({})
+  })
+
+  it('matches by tool_use_id when both sides have one', async () => {
+    const { registry, held, post } = await boot()
+    const res = post('PermissionRequest', { ...tool, tool_use_id: 'tu_1' })
+    await waitFor(() => held.length === 1)
+    await post('PostToolUse', { ...tool, tool_use_id: 'tu_2' })
+    expect(registry.sessionOf(held[0].view.id)).toBe('s1')
+    await post('PostToolUseFailure', { ...tool, tool_use_id: 'tu_1' })
+    expect(await (await res).json()).toEqual({})
+  })
+
+  it('settles everything still held when the turn stops', async () => {
+    const { held, post } = await boot()
+    const res = post('PermissionRequest', tool)
+    await waitFor(() => held.length === 1)
+    await post('Stop', {})
+    expect(await (await res).json()).toEqual({})
+  })
+
+  it('never shows a permission card that is settled within the delay', async () => {
+    const { held, released, post } = await boot(2000, 300)
+    const res = post('PermissionRequest', tool)
+    await new Promise((r) => setTimeout(r, 50))
+    await post('PostToolUse', tool)
+    await res
+    await new Promise((r) => setTimeout(r, 350))
+    expect(held).toHaveLength(0)
+    expect(released).toHaveLength(0)
+  })
+
+  it('shows it once the delay passes, and questions straight away', async () => {
+    const { registry, held, post } = await boot(2000, 100)
+    post('PermissionRequest', tool)
+    post('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [] } })
+    await waitFor(() => held.length === 1)
+    expect(held[0].view.kind).toBe('question')
+    await waitFor(() => held.length === 2)
+    expect(held[1].view.kind).toBe('permission')
+    registry.resolveAll({ kind: 'defer' })
   })
 })

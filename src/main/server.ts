@@ -1,6 +1,6 @@
 import http from 'node:http'
 import type { Decision, HookEvent, PendingView, Question, SessionHost } from '../shared/types'
-import { PendingRegistry, toHookResponse } from './pending'
+import { PendingRegistry, toHookResponse, toolKey } from './pending'
 import { describeTool } from './store'
 import { diffOf, suggestionLabel, usableSuggestions, type Suggestion } from './permission'
 import { log } from './log'
@@ -10,6 +10,11 @@ export interface ServerOptions {
   token: string
   registry: PendingRegistry
   timeoutMs: number
+  /**
+   * Wait this long before showing a permission card. Requests that get decided elsewhere first (auto mode,
+   * the desktop app's own prompt) are settled in that window and never flash up. Questions and plans show at once.
+   */
+  showDelayMs?: number
   onEvent(ev: HookEvent, tabTag: string | null, host: SessionHost, app: string | null): void
   /** Called when a request starts waiting on the user. */
   onHold(sessionId: string, view: PendingView): void
@@ -85,7 +90,7 @@ export function startServer(opts: ServerOptions): Promise<http.Server> {
       const app = tabHeader(req.headers['x-huddle-bundle']) ?? term
 
       const sid = String(ev.session_id ?? '').slice(0, 8)
-      log(`hook ${ev.hook_event_name}${ev.tool_name ? ' tool=' + ev.tool_name : ''} session=${sid}${ev.agent_id ? ' subagent' : ''}`)
+      log(`hook ${ev.hook_event_name}${ev.tool_name ? ' tool=' + ev.tool_name : ''} session=${sid}${ev.agent_id ? ' subagent' : ''}${ev.permission_mode ? ' mode=' + ev.permission_mode : ''}`)
       try {
         opts.onEvent(ev, tab, host, app)
       } catch (e) {
@@ -94,6 +99,16 @@ export function startServer(opts: ServerOptions): Promise<http.Server> {
 
       const toolName = String(ev.tool_name ?? '')
       const input: any = ev.tool_input ?? {}
+      const useId = typeof ev.tool_use_id === 'string' && ev.tool_use_id ? ev.tool_use_id : undefined
+
+      // Settle requests that were decided without us, so their cards don't linger.
+      if (ev.session_id && (ev.hook_event_name === 'PostToolUse' || ev.hook_event_name === 'PostToolUseFailure')) {
+        const n = opts.registry.resolveTool(ev.session_id, { useId, key: toolKey(toolName, input) }, { kind: 'defer' })
+        if (n) log(`settled ${n} held request(s): ${toolName} ran without the widget session=${sid}`)
+      } else if (ev.session_id && !ev.agent_id && (ev.hook_event_name === 'Stop' || ev.hook_event_name === 'UserPromptSubmit')) {
+        // The turn ended or a new prompt came in: anything still held was answered elsewhere.
+        opts.registry.resolveSession(ev.session_id, { kind: 'defer' })
+      }
       let event: 'PermissionRequest' | 'PreToolUse' | null = null
       let view: Omit<PendingView, 'id'> | null = null
       let suggestions: Suggestion[] = []
@@ -121,7 +136,7 @@ export function startServer(opts: ServerOptions): Promise<http.Server> {
       }
       if (!event || !view || !ev.session_id) return send(res, 200, {})
 
-      const held = opts.registry.hold(ev.session_id, view, opts.timeoutMs)
+      const held = opts.registry.hold(ev.session_id, view, opts.timeoutMs, { useId, key: toolKey(toolName, input) })
       const startedAt = Date.now()
       let closedByClient = false
       log(`hold ${view.kind} ${ev.hook_event_name} tool=${toolName} session=${sid} id=${held.id.slice(0, 8)}`)
@@ -131,11 +146,20 @@ export function startServer(opts: ServerOptions): Promise<http.Server> {
         closedByClient = true
         opts.registry.resolve(held.id, { kind: 'defer' })
       })
-      opts.onHold(ev.session_id, held.view)
+      const sessionId = ev.session_id
+      let shown = false
+      const show = () => {
+        shown = true
+        opts.onHold(sessionId, held.view)
+      }
+      const delay = view.kind === 'permission' ? (opts.showDelayMs ?? 0) : 0
+      const showTimer = delay > 0 ? setTimeout(show, delay) : null
+      if (!showTimer) show()
       const decision = await held.promise
+      if (showTimer) clearTimeout(showTimer)
       const ms = Date.now() - startedAt
-      log(`release id=${held.id.slice(0, 8)} decision=${decision.kind} after=${ms}ms${closedByClient ? ' (Claude Code closed the request)' : ''}`)
-      opts.onRelease(ev.session_id, held.view, decision)
+      log(`release id=${held.id.slice(0, 8)} decision=${decision.kind} after=${ms}ms${closedByClient ? ' (Claude Code closed the request)' : ''}${shown ? '' : ' (never shown)'}`)
+      if (shown) opts.onRelease(sessionId, held.view, decision)
       send(res, 200, toHookResponse(event, decision, input, suggestions))
     })
   })

@@ -1,4 +1,5 @@
-import type { HookEvent, PendingView, Session, SessionHost, TaskItem } from '../shared/types'
+import type { AgentKind, HookEvent, PendingView, Session, SessionHost, TaskItem } from '../shared/types'
+import { patchFiles } from './permission'
 
 const TITLE_MAX = 48
 const OUTPUT_TAIL = 2000
@@ -21,6 +22,11 @@ export function describeTool(name: string, input: any): string {
       return `Editing ${file}`
     case 'Write':
       return `Writing ${file}`
+    case 'apply_patch': {
+      // Codex edits files with a patch; name the first file it touches.
+      const files = patchFiles(str(input?.command) || str(input?.patch) || str(input?.input))
+      return files.length ? `Editing ${basename(files[0])}${files.length > 1 ? ` +${files.length - 1}` : ''}` : 'Editing files'
+    }
     case 'Grep':
     case 'Glob':
       return 'Searching the code'
@@ -39,7 +45,7 @@ export function describeTool(name: string, input: any): string {
   }
 }
 
-function blank(ev: HookEvent, tabTag: string | null, now: number, host: SessionHost, app: string | null): Session {
+function blank(ev: HookEvent, tabTag: string | null, now: number, host: SessionHost, app: string | null, agent: AgentKind): Session {
   const cwd = str(ev.cwd)
   return {
     id: ev.session_id,
@@ -54,6 +60,7 @@ function blank(ev: HookEvent, tabTag: string | null, now: number, host: SessionH
     pending: null,
     tabTag,
     host,
+    agent,
     app,
     flash: null,
     customTitle: null,
@@ -74,7 +81,8 @@ export function reduce(
   tabTag: string | null,
   now: number,
   host: SessionHost = 'terminal',
-  app: string | null = null
+  app: string | null = null,
+  agent: AgentKind = 'claude'
 ): Map<string, Session> {
   if (!ev?.session_id) return sessions
   const next = new Map(sessions)
@@ -86,7 +94,7 @@ export function reduce(
   }
 
   const prev = next.get(ev.session_id)
-  let s: Session = prev ? { ...prev } : blank(ev, tabTag, now, host, app)
+  let s: Session = prev ? { ...prev } : blank(ev, tabTag, now, host, app, agent)
   if (tabTag && !s.tabTag) s.tabTag = tabTag
   if (app && !s.app) s.app = app
   if (typeof ev.transcript_path === 'string' && ev.transcript_path && !ev.agent_id) s.transcriptPath = ev.transcript_path

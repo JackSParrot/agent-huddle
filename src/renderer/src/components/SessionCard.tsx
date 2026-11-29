@@ -32,14 +32,19 @@ export function titleOf(s: Session): string {
   return s.customTitle || folderOf(s)
 }
 
+/** Badge for sessions that aren't Claude Code. */
+const AGENT_LABEL: Record<Session['agent'], string | null> = { claude: null, codex: 'Codex', antigravity: 'Antigravity' }
+
 export function Progress({ s }: { s: Session }) {
   const total = s.tasks.length
   const done = s.tasks.filter((t) => t.status === 'completed').length
   const folder = folderOf(s)
   const where = [s.customTitle && s.repo ? s.repo : s.repo !== folder ? s.repo : null, s.branch].filter(Boolean).join(' · ')
+  const agent = AGENT_LABEL[s.agent]
   return (
     <div className="mt-1 flex items-center gap-2">
-      <span className="min-w-0 shrink truncate text-[11px] font-semibold tabular-nums" title={where}>
+      <span className="min-w-0 shrink truncate text-[11px] font-semibold tabular-nums" title={[agent, where].filter(Boolean).join(' · ')}>
+        {agent && <span className="mr-1 rounded bg-line px-1 py-px text-[10px] font-semibold text-ink/80">{agent}</span>}
         {total > 0 && <span className="text-lime">{done}/{total} </span>}
         <span className="font-medium text-muted">{where}</span>
       </span>

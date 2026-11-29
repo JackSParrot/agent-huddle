@@ -28,11 +28,30 @@ export function jumpToSession(s: Session): Promise<string> {
   const id = s.id.slice(0, 8)
   if (process.platform === 'darwin') {
     // Same as the native Mac widget: activate the app the session runs in.
+    const named = macAppName(s)
+    if (named) return run('open', ['-a', named], `${id} app=${named}`)
     const bundle = macAppFor(s)
     return run('open', ['-b', bundle], `${id} bundle=${bundle}`)
   }
   if (process.platform !== 'win32') return Promise.resolve('unsupported')
   const candidates = matchCandidates(s, readTitles(s.transcriptPath))
-  const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath(), '-Match', candidates.join('|'), '-App', s.host ?? 'terminal']
-  return run('powershell.exe', args, `${id} candidates=${JSON.stringify(candidates)}`)
+  const { mode, processes } = windowsTarget(s)
+  const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath(), '-Match', candidates.join('|'), '-App', mode]
+  if (processes) args.push('-Processes', processes.join(','))
+  return run('powershell.exe', args, `${id} ${mode} candidates=${JSON.stringify(candidates)}`)
+}
+
+/** Apps opened by name on macOS: the agents' own desktop apps (their bundle ids aren't needed). */
+function macAppName(s: Session): string | null {
+  if (s.agent === 'antigravity') return 'Antigravity'
+  if (s.agent === 'codex' && s.host === 'desktop') return 'Codex'
+  return null
+}
+
+/** What focus-tab.ps1 should look for on Windows. */
+export function windowsTarget(s: Pick<Session, 'agent' | 'host'>): { mode: 'terminal' | 'vscode' | 'desktop'; processes?: string[] } {
+  if (s.agent === 'antigravity') return { mode: 'vscode', processes: ['Antigravity'] }
+  if (s.host === 'desktop') return { mode: 'desktop', processes: [s.agent === 'codex' ? 'Codex' : 'Claude'] }
+  if (s.host === 'vscode') return { mode: 'vscode' }
+  return { mode: 'terminal' }
 }

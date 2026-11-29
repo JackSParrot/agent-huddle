@@ -9,7 +9,7 @@ files:
 extraResources:
   - from: resources
     to: .
-    filter: ["focus-tab.ps1", "tray.png", "tray@2x.png", "trayTemplate.png", "trayTemplate@2x.png", "icon.png"]
+    filter: ["focus-tab.ps1", "hook.js", "tray.png", "tray@2x.png", "trayTemplate.png", "trayTemplate@2x.png", "icon.png"]
 win:
   target:
     - target: nsis

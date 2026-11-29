@@ -64,9 +64,43 @@ function lines(text: unknown, kind: DiffLine['kind'], max: number): DiffLine[] {
   return out
 }
 
-/** Red/green preview of what an Edit / MultiEdit / Write would change, or null for other tools. */
+/** Files a Codex apply_patch touches (`*** Update File: path`, `*** Add File:`, `*** Delete File:`). */
+export function patchFiles(patch: string): string[] {
+  const out: string[] = []
+  for (const m of patch.matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm)) out.push(m[1].trim())
+  return out
+}
+
+/** A Codex patch as diff lines: its own +/- lines, with a separator between files. */
+function patchDiff(patch: string): DiffLine[] {
+  const out: DiffLine[] = []
+  let shown = 0
+  let more = 0
+  for (const line of patch.replace(/\r\n/g, '\n').split('\n')) {
+    if (/^\*\*\* (Update|Add|Delete) File:/.test(line)) {
+      if (out.length) out.push({ kind: 'sep', text: '' })
+      continue
+    }
+    const kind = line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : null
+    if (!kind) continue
+    if (shown >= MAX_LINES) {
+      more++
+      continue
+    }
+    out.push({ kind, text: line.slice(1) })
+    shown++
+  }
+  if (more) out.push({ kind: 'more', text: `… ${more} more lines` })
+  return out
+}
+
+/** Red/green preview of what an Edit / MultiEdit / Write / apply_patch would change, or null for other tools. */
 export function diffOf(toolName: string, input: any): DiffLine[] | null {
   if (!input || typeof input !== 'object') return null
+  if (toolName === 'apply_patch') {
+    const patch = typeof input.command === 'string' ? input.command : typeof input.patch === 'string' ? input.patch : ''
+    return patch ? patchDiff(patch) : null
+  }
   if (toolName === 'Edit') {
     return [...lines(input.old_string, 'del', MAX_LINES / 2), ...lines(input.new_string, 'add', MAX_LINES / 2)]
   }

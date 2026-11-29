@@ -100,9 +100,9 @@ export function App() {
                     <SessionDetail key={'d' + open.id} s={open} onBack={() => setOpenId(null)} />
                   ) : sessions.length === 0 ? (
                     <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="px-3 pt-1 pb-3">
-                      <div className="text-[13px] font-semibold">No Claude sessions yet</div>
+                      <div className="text-[13px] font-semibold">No agent sessions yet</div>
                       <div className="mt-0.5 text-[12px] leading-4 text-muted">
-                        Start <span className="font-mono text-ink">claude</span> in any terminal and it shows up here.
+                        Start <span className="font-mono text-ink">claude</span> or <span className="font-mono text-ink">codex</span>, or an Antigravity chat, and it shows up here.
                       </div>
                     </motion.div>
                   ) : (

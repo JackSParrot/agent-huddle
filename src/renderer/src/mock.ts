@@ -16,6 +16,7 @@ export function installMock(): void {
     pending: null,
     tabTag: null,
     host: 'terminal',
+    agent: 'claude',
     app: null,
     flash: null,
     customTitle: null,
@@ -102,6 +103,7 @@ export function installMock(): void {
               branch: null,
               status: 'waiting',
               activity: 'Waiting for you',
+              agent: 'codex',
               tasks: tasks(4, 4, '')
             })
           ]

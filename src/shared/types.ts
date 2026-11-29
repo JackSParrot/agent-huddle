@@ -28,6 +28,9 @@ export interface DiffLine {
 /** Where the session runs, from Claude Code's environment: decides what "jump" brings forward. */
 export type SessionHost = 'terminal' | 'vscode' | 'desktop'
 
+/** Which coding agent a session belongs to. */
+export type AgentKind = 'claude' | 'codex' | 'antigravity'
+
 export interface PendingView {
   id: string
   kind: 'permission' | 'question' | 'plan'
@@ -57,6 +60,7 @@ export interface Session {
   pending: PendingView | null
   tabTag: string | null
   host: SessionHost
+  agent: AgentKind
   /** The app the session runs in: its macOS bundle id (com.apple.Terminal…) or TERM_PROGRAM. */
   app: string | null
   flash: string | null

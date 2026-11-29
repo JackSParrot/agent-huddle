@@ -1,11 +1,12 @@
 import { app, ipcMain, type BrowserWindow, type Tray } from 'electron'
 import { basename, join } from 'node:path'
-import type { Decision, HookEvent, HuddleState, PendingView, Session, SessionHost } from '../shared/types'
+import type { AgentKind, Decision, HookEvent, HuddleState, PendingView, Session, SessionHost } from '../shared/types'
 import { HOOK_PORT, HOOK_PORT_RANGE } from '../shared/types'
 import { claudeSettingsPath, configDir, loadConfig } from './config'
 import { NameStore } from './names'
 import { readBranch } from './git'
 import { installHooks, removeHooks } from './hooks-config'
+import { setAgentHooks, writeBridge } from './agents-config'
 import { jumpToSession } from './jump'
 import { log } from './log'
 import { PendingRegistry } from './pending'
@@ -44,10 +45,25 @@ function emit() {
 
 let port: number | null = null
 
+const bridgeScript = () =>
+  app.isPackaged ? join(process.resourcesPath, 'hook.js') : join(app.getAppPath(), 'resources', 'hook.js')
+
+/** Hooks Claude Code (http hooks) and, through the bridge script, Codex and Antigravity if they're installed. */
 function connectClaude(token: string) {
   if (port === null) return
+  const problems: string[] = []
   const r = installHooks(claudeSettingsPath(), token, port)
-  notice = r.ok ? null : `Couldn't connect to Claude Code: ${r.reason}`
+  if (!r.ok) problems.push(`Couldn't connect to Claude Code: ${r.reason}`)
+  try {
+    const wrapper = writeBridge({ dir: configDir(), port, token, exe: process.execPath, script: bridgeScript(), platform: process.platform })
+    for (const a of setAgentHooks(wrapper)) {
+      log(`hooks ${a.agent}: ${a.ok ? 'connected' : a.reason}`)
+      if (!a.ok) problems.push(`Couldn't connect to ${a.agent === 'codex' ? 'Codex' : 'Antigravity'}: ${a.reason}`)
+    }
+  } catch (e) {
+    problems.push(`Couldn't set up the Codex/Antigravity bridge: ${(e as Error).message}`)
+  }
+  notice = problems.length ? problems.join(' · ') : null
   emit()
 }
 
@@ -68,9 +84,9 @@ async function listen(token: string): Promise<void> {
   emit()
 }
 
-function onEvent(ev: HookEvent, tab: string | null, host: SessionHost, appId: string | null) {
+function onEvent(ev: HookEvent, tab: string | null, host: SessionHost, appId: string | null, agent: AgentKind) {
   const isNew = !sessions.has(ev.session_id)
-  sessions = reduce(sessions, ev, tab, Date.now(), host, appId)
+  sessions = reduce(sessions, ev, tab, Date.now(), host, appId, agent)
   if (ev.hook_event_name === 'SessionEnd') registry.resolveSession(ev.session_id, { kind: 'defer' })
   const s = sessions.get(ev.session_id)
   if (s && (isNew || ev.hook_event_name === 'SessionStart' || ev.hook_event_name === 'UserPromptSubmit')) {
@@ -159,6 +175,7 @@ app.on('before-quit', () => {
   quitting = true
   registry.resolveAll({ kind: 'defer' })
   removeHooks(claudeSettingsPath())
+  setAgentHooks(null)
 })
 
 ipcMain.on('huddle:decide', (_e, pendingId: string, d: Decision) => {

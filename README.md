@@ -8,6 +8,7 @@ A small always-on-top widget for **Windows and macOS** that keeps an eye on ever
 - File edits show as a **red/green diff**, and Claude Code's own **"Yes, and don't ask again"** options (always allow a command, a folder, auto-accept edits) are one click away.
 - **Jump** straight to the session. On Windows: its Windows Terminal tab, its VS Code window (matched by folder) or the Claude desktop app. On macOS: the app it runs in (Terminal, iTerm, VS Code, the Claude desktop app…).
 - A soft chime when a session needs you (mute it from the header).
+- Also watches **Codex** (with Allow / Deny) and **Antigravity** sessions (status only), marked with a badge.
 
 ## Install on Windows
 
@@ -28,6 +29,22 @@ Or build it on the Mac itself, which skips the Gatekeeper warning: `npm install 
 On launch it connects itself to Claude Code by adding a few hooks to `~/.claude/settings.json` (your original file is backed up once as `settings.json.huddle-backup`). When you quit it from the tray, it takes those hooks back out, so Claude Code behaves exactly as before.
 
 Sessions started **before** Agent Huddle was running won't show up until you restart them.
+
+## Codex and Antigravity
+
+If `~/.codex` or `~/.gemini` exists, Agent Huddle also hooks those agents on launch and unhooks them on quit (each file is backed up once as `*.huddle-backup`). Their hooks can only run commands, so they call a small bridge, `~/.agent-huddle/huddle-hook.cmd` (`.sh` on macOS), which runs `resources/hook.js` with the widget's own exe as Node and forwards the event over `127.0.0.1`. If the widget isn't running, the bridge answers neutrally and the agent carries on as normal.
+
+| | Codex | Antigravity |
+|---|---|---|
+| Hooks file | `~/.codex/hooks.json` | `~/.gemini/config/hooks.json` (entry `agent-huddle`) |
+| Status, activity, task list | ✅ (`update_plan`) | ✅ (no task list) |
+| Allow / Deny from the widget | ✅ with a diff for `apply_patch` | ❌ Antigravity has no permission hook; its tools always go through to its own rules |
+| "Always allow", questions, plans | ❌ not in Codex's hooks | ❌ |
+| Jump | terminal tab, VS Code window or the Codex app | the Antigravity window |
+
+**Codex asks you to trust new hooks:** until you approve them (run `/hooks` in Codex and trust the Agent Huddle ones), Codex skips them. The hook definitions don't change between launches, so you only do this once.
+
+Antigravity has no "session ended" event, so its sessions stay in the list until you dismiss them with ×.
 
 ## Getting "jump to tab" exactly right (Windows)
 

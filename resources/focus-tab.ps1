@@ -3,7 +3,9 @@
 #   -App vscode: brings forward the VS Code window whose title contains one of the -Match strings (its folder).
 #   -App desktop: brings forward the Claude desktop app.
 # Exit codes: 0 = exact tab/window focused, 2 = no match but a window of that app was brought forward, 1 = nothing found.
-param([string]$Match = '', [string]$App = 'terminal')
+#   -Processes 'A,B': process names to look in for vscode/desktop (defaults: VS Code and its forks / Claude).
+param([string]$Match = '', [string]$App = 'terminal', [string]$Processes = '')
+$procList = @($Processes -split ',' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -54,12 +56,13 @@ function Focus-ByTitle($windows, [string]$label) {
 }
 
 if ($App -eq 'vscode') {
-  Focus-ByTitle (Get-AppWindows @('Code', 'Code - Insiders', 'Cursor', 'Windsurf')) 'vscode'
+  $names = if ($procList.Count) { $procList } else { @('Code', 'Code - Insiders', 'Cursor', 'Windsurf', 'Antigravity') }
+  Focus-ByTitle (Get-AppWindows $names) 'vscode'
 }
 
 if ($App -eq 'desktop') {
   # The CLI is also claude.exe but has no window, so only the desktop app's window shows up here.
-  $windows = Get-AppWindows @('Claude')
+  $windows = Get-AppWindows $(if ($procList.Count) { $procList } else { @('Claude') })
   if ($windows.Count -eq 0) { Write-Output 'none'; exit 1 }
   Bring-Forward $windows[0]
   Write-Output "desktop:$($windows[0].Current.Name)"

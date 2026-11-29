@@ -1,9 +1,10 @@
 import http from 'node:http'
-import type { Decision, HookEvent, PendingView, Question, SessionHost } from '../shared/types'
+import type { AgentKind, Decision, HookEvent, PendingView, Question, SessionHost } from '../shared/types'
 import { PendingRegistry, toHookResponse, toolKey } from './pending'
 import { describeTool } from './store'
 import { diffOf, suggestionLabel, usableSuggestions, type Suggestion } from './permission'
 import { log } from './log'
+import { agentOf, neutralReply, normalizeEvent } from './normalize'
 
 export interface ServerOptions {
   port: number
@@ -15,7 +16,7 @@ export interface ServerOptions {
    * the desktop app's own prompt) are settled in that window and never flash up. Questions and plans show at once.
    */
   showDelayMs?: number
-  onEvent(ev: HookEvent, tabTag: string | null, host: SessionHost, app: string | null): void
+  onEvent(ev: HookEvent, tabTag: string | null, host: SessionHost, app: string | null, agent: AgentKind): void
   /** Called when a request starts waiting on the user. */
   onHold(sessionId: string, view: PendingView): void
   /** Called when a held request is settled (by the user, timeout, or shutdown). */
@@ -50,6 +51,8 @@ export function hostOf(entry: string | null, term: string | null): SessionHost {
   return 'terminal'
 }
 
+const HOSTS = new Set<SessionHost>(['terminal', 'vscode', 'desktop'])
+
 function tabHeader(v: string | string[] | undefined): string | null {
   const s = Array.isArray(v) ? v[0] : v
   if (!s || s.startsWith('$')) return null
@@ -76,23 +79,26 @@ export function startServer(opts: ServerOptions): Promise<http.Server> {
       else chunks.push(c)
     })
     req.on('end', async () => {
-      let ev: HookEvent
+      let raw: any
       try {
-        ev = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        raw = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       } catch {
         return send(res, 400, {})
       }
-      if (!ev || typeof ev !== 'object') return send(res, 400, {})
-      ev.hook_event_name ||= m[1]
+      const agent = agentOf(tabHeader(req.headers['x-huddle-agent']))
+      const ev = normalizeEvent(agent, m[1], raw)
+      if (!ev) return send(res, agent === 'claude' ? 400 : 200, neutralReply(agent, m[1]))
       const tab = tabHeader(req.headers['x-huddle-tab'])
       const term = tabHeader(req.headers['x-huddle-term'])
-      const host = hostOf(tabHeader(req.headers['x-huddle-entry']), term)
+      // The bridge (Codex, Antigravity) works out the host itself; Claude Code's http hooks send its entrypoint.
+      const bridgeHost = tabHeader(req.headers['x-huddle-host']) as SessionHost | null
+      const host = bridgeHost && HOSTS.has(bridgeHost) ? bridgeHost : hostOf(tabHeader(req.headers['x-huddle-entry']), term)
       const app = tabHeader(req.headers['x-huddle-bundle']) ?? term
 
       const sid = String(ev.session_id ?? '').slice(0, 8)
-      log(`hook ${ev.hook_event_name}${ev.tool_name ? ' tool=' + ev.tool_name : ''} session=${sid}${ev.agent_id ? ' subagent' : ''}${ev.permission_mode ? ' mode=' + ev.permission_mode : ''}`)
+      log(`hook ${agent === 'claude' ? '' : agent + ' '}${ev.hook_event_name}${ev.tool_name ? ' tool=' + ev.tool_name : ''} session=${sid}${ev.agent_id ? ' subagent' : ''}${ev.permission_mode ? ' mode=' + ev.permission_mode : ''}`)
       try {
-        opts.onEvent(ev, tab, host, app)
+        opts.onEvent(ev, tab, host, app, agent)
       } catch (e) {
         console.error('[huddle] onEvent failed', e)
       }
@@ -113,7 +119,9 @@ export function startServer(opts: ServerOptions): Promise<http.Server> {
       let view: Omit<PendingView, 'id'> | null = null
       let suggestions: Suggestion[] = []
       const interactive = toolName === 'AskUserQuestion' || toolName === 'ExitPlanMode'
-      if (ev.hook_event_name === 'PermissionRequest' && !interactive) {
+      if (agent === 'antigravity') {
+        // Antigravity has no permission event: the widget only watches its sessions.
+      } else if (ev.hook_event_name === 'PermissionRequest' && !interactive) {
         // Questions and plans are handled at PreToolUse; if the user sent them to the terminal, let the terminal ask.
         event = 'PermissionRequest'
         suggestions = usableSuggestions(ev.permission_suggestions)
@@ -134,7 +142,7 @@ export function startServer(opts: ServerOptions): Promise<http.Server> {
         event = 'PreToolUse'
         view = { kind: 'plan', toolName, summary: 'has a plan ready', plan: typeof input.plan === 'string' ? input.plan : '' }
       }
-      if (!event || !view || !ev.session_id) return send(res, 200, {})
+      if (!event || !view || !ev.session_id) return send(res, 200, neutralReply(agent, m[1]))
 
       const held = opts.registry.hold(ev.session_id, view, opts.timeoutMs, { useId, key: toolKey(toolName, input) })
       const startedAt = Date.now()

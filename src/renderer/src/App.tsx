@@ -1,13 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronDown, ChevronUp, Volume2, VolumeX, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, QrCode, Volume2, VolumeX, X } from 'lucide-react'
 import type { HuddleState, Session } from '@shared/types'
 import { SessionCard, needsYou } from './components/SessionCard'
 import { SessionDetail } from './components/SessionDetail'
 import { chime, loadSoundOn, saveSoundOn } from './sound'
 import { installMock } from './mock'
+import { installRemote, remoteToken } from './remote'
 
-if (!window.huddle) installMock()
+// In the widget the preload script provides window.huddle; on a phone the page talks to the widget over the network.
+const token = window.huddle ? null : remoteToken()
+if (token) installRemote(token)
+else if (!window.huddle) installMock()
+const REMOTE = !!token
 
 export function App() {
   const [state, setState] = useState<HuddleState>({ sessions: [], notice: null })
@@ -54,7 +59,7 @@ export function App() {
   const waitingOnYou = sessions.filter((s) => s.pending).length
 
   return (
-    <div ref={rootRef} className="p-2.5">
+    <div ref={rootRef} className={REMOTE ? 'p-2 pt-[max(0.5rem,env(safe-area-inset-top))]' : 'p-2.5'}>
       <div className="overflow-hidden rounded-2xl border border-white/[0.06] bg-panel shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
         <header className="drag flex h-10 items-center gap-2 pr-1.5 pl-3.5">
           <span className="relative grid h-2 w-2 place-items-center">
@@ -73,9 +78,16 @@ export function App() {
             <IconBtn title={collapsed ? 'Expand' : 'Collapse'} onClick={() => setCollapsed(!collapsed)}>
               {collapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
             </IconBtn>
-            <IconBtn title="Hide (it keeps running in the tray)" onClick={() => window.huddle?.hide()}>
-              <X size={15} />
-            </IconBtn>
+            {!REMOTE && (
+              <IconBtn title="Hide (it keeps running in the tray)" onClick={() => window.huddle?.hide()}>
+                <X size={15} />
+              </IconBtn>
+            )}
+            {REMOTE && window.AndroidHuddle && (
+              <IconBtn title="Pair with another computer" onClick={() => window.AndroidHuddle?.rescan()}>
+                <QrCode size={15} />
+              </IconBtn>
+            )}
           </div>
         </header>
 
@@ -89,7 +101,7 @@ export function App() {
               transition={{ duration: 0.2 }}
               className="overflow-hidden"
             >
-              <div className="max-h-[640px] space-y-1.5 overflow-y-auto px-2 pb-2">
+              <div className={`${REMOTE ? '' : 'max-h-[640px] overflow-y-auto'} space-y-1.5 px-2 pb-2`}>
                 {state.notice && (
                   <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11.5px] leading-4 text-amber-200">
                     {state.notice}

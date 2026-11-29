@@ -7,7 +7,15 @@ export interface HuddleConfig {
   token: string
   /** Start at login. Re-applied on every launch so on Windows it always points at the current exe. */
   autostart: boolean
+  /** Phone access: serve the widget to the Agent Huddle app over the local network. Off until turned on. */
+  phone: boolean
+  /** Pairing token the phone gets from the QR; separate from the hooks' token so it can be reset alone. */
+  phoneToken: string
+  phonePort: number
 }
+
+export const PHONE_PORT = 47340
+export const newToken = () => randomBytes(24).toString('hex')
 
 export const configDir = () => join(homedir(), '.agent-huddle')
 export const claudeSettingsPath = () =>
@@ -24,10 +32,13 @@ export function loadConfig(dir = configDir()): HuddleConfig {
     }
   }
   const full: HuddleConfig = {
-    token: typeof cfg.token === 'string' && cfg.token.length >= 16 ? cfg.token : randomBytes(24).toString('hex'),
-    autostart: cfg.autostart !== false
+    token: typeof cfg.token === 'string' && cfg.token.length >= 16 ? cfg.token : newToken(),
+    autostart: cfg.autostart !== false,
+    phone: cfg.phone === true,
+    phoneToken: typeof cfg.phoneToken === 'string' && cfg.phoneToken.length >= 16 ? cfg.phoneToken : newToken(),
+    phonePort: Number.isInteger(cfg.phonePort) && (cfg.phonePort as number) > 1024 ? (cfg.phonePort as number) : PHONE_PORT
   }
-  if (full.token !== cfg.token) saveConfig(full, dir)
+  if (full.token !== cfg.token || full.phoneToken !== cfg.phoneToken || full.phonePort !== cfg.phonePort) saveConfig(full, dir)
   return full
 }
 

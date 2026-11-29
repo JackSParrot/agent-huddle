@@ -21,7 +21,14 @@ function trayImage() {
   return img
 }
 
-export function createTray(win: BrowserWindow, opts: { onReconnect(): void; onQuit(): void }): Tray {
+export interface PhoneMenu {
+  isOn(): boolean
+  setOn(on: boolean): void
+  showQr(): void
+  reset(): void
+}
+
+export function createTray(win: BrowserWindow, opts: { onReconnect(): void; onQuit(): void; phone: PhoneMenu }): Tray {
   const tray = new Tray(trayImage())
   tray.setToolTip(`Agent Huddle v${app.getVersion()}`)
 
@@ -41,6 +48,18 @@ export function createTray(win: BrowserWindow, opts: { onReconnect(): void; onQu
         }
       },
       { label: 'Reconnect Claude Code', click: opts.onReconnect },
+      { type: 'separator' },
+      {
+        label: 'Phone access (local network)',
+        type: 'checkbox',
+        checked: opts.phone.isOn(),
+        click: (item) => {
+          opts.phone.setOn(item.checked)
+          setTimeout(() => tray.setContextMenu(build()), 300)
+        }
+      },
+      { label: 'Connect a phone (QR)…', enabled: opts.phone.isOn(), click: opts.phone.showQr },
+      { label: 'Reset phone pairing', enabled: opts.phone.isOn(), click: opts.phone.reset },
       { label: 'Open log folder', click: () => void shell.openPath(configDir()) },
       { type: 'separator' },
       { label: `Agent Huddle v${app.getVersion()}`, enabled: false },

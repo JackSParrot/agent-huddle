@@ -20,3 +20,8 @@ body { font-family: var(--font-sans); color: var(--color-ink); -webkit-font-smoo
 .no-drag { -webkit-app-region: no-drag; }
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-thumb { background: #34353c; border-radius: 3px; }
+
+/* Served to a phone: a normal scrolling page on the panel colour, with bigger tap targets. */
+html.remote, html.remote body, html.remote #root { overflow: visible; background: #0b0b0e; min-height: 100%; }
+html.remote body { -webkit-tap-highlight-color: transparent; }
+html.remote button { min-height: 32px; }

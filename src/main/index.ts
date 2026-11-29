@@ -2,7 +2,7 @@ import { app, ipcMain, type BrowserWindow, type Tray } from 'electron'
 import { basename, join } from 'node:path'
 import type { AgentKind, Decision, HookEvent, HuddleState, PendingView, Session, SessionHost } from '../shared/types'
 import { HOOK_PORT, HOOK_PORT_RANGE } from '../shared/types'
-import { claudeSettingsPath, configDir, loadConfig } from './config'
+import { claudeSettingsPath, configDir, loadConfig, newToken, saveConfig } from './config'
 import { NameStore } from './names'
 import { readBranch } from './git'
 import { installHooks, removeHooks } from './hooks-config'
@@ -14,6 +14,7 @@ import { startServer } from './server'
 import { reduce, withPending, withTitle } from './store'
 import { createTray, setStartAtLogin } from './tray'
 import { createWidget, fitHeight } from './window'
+import { PhoneAccess } from './phone'
 
 const HOLD_TIMEOUT_MS = 300_000
 /** Permission cards wait this long, so ones auto mode or the desktop app settles on their own never show. */
@@ -30,16 +31,72 @@ const registry = new PendingRegistry()
 const names = new NameStore(join(configDir(), 'names.json'))
 let quitting = false
 
+function currentState(): HuddleState {
+  return {
+    sessions: [...sessions.values()].sort((a, b) => a.startedAt - b.startedAt),
+    notice: [notice, phoneNotice].filter(Boolean).join(' · ') || null
+  }
+}
+
+let phoneNotice: string | null = null
+
+function decide(pendingId: string, d: Decision) {
+  const sessionId = registry.sessionOf(pendingId)
+  registry.resolve(pendingId, d)
+  if (d.kind === 'defer' && sessionId) {
+    const s = sessions.get(sessionId)
+    if (s) void jumpToSession(s)
+  }
+}
+function jump(sessionId: string) {
+  const s = sessions.get(sessionId)
+  if (s) void jumpToSession(s)
+}
+function dismiss(sessionId: string) {
+  registry.resolveSession(sessionId, { kind: 'defer' })
+  sessions.delete(sessionId)
+  emit()
+}
+function rename(sessionId: string, title: string) {
+  sessions = withTitle(sessions, sessionId, String(title ?? ''), Date.now())
+  names.set(sessionId, sessions.get(sessionId)?.customTitle ?? null)
+  emit()
+}
+
+const phone = new PhoneAccess({
+  rendererDir: join(__dirname, '../renderer'),
+  getState: currentState,
+  onDecide: decide,
+  onJump: jump,
+  onDismiss: dismiss,
+  onRename: rename
+})
+
+/** Turns phone access on or off and remembers it; turning it on shows the QR. */
+async function setPhone(on: boolean, showQr = on) {
+  const cfg = loadConfig()
+  saveConfig({ ...cfg, phone: on })
+  phoneNotice = on ? await phone.start(cfg.phonePort, cfg.phoneToken) : (await phone.stop(), null)
+  emit()
+  if (on && showQr && phone.running) await phone.showQr()
+}
+
+/** New pairing token: every phone paired so far loses access and has to scan again. */
+async function resetPhonePairing() {
+  const cfg = { ...loadConfig(), phoneToken: newToken() }
+  saveConfig(cfg)
+  log('phone pairing reset')
+  if (phone.running) await setPhone(true)
+}
+
 let emitTimer: NodeJS.Timeout | null = null
 function emit() {
   if (emitTimer) return
   emitTimer = setTimeout(() => {
     emitTimer = null
-    const state: HuddleState = {
-      sessions: [...sessions.values()].sort((a, b) => a.startedAt - b.startedAt),
-      notice
-    }
+    const state = currentState()
     win?.webContents.send('huddle:state', state)
+    phone.broadcast(state)
   }, 50)
 }
 
@@ -148,8 +205,16 @@ app.whenReady().then(async () => {
   await listen(cfg.token)
   connectClaude(cfg.token)
 
+  if (cfg.phone) await setPhone(true, false)
+
   tray = createTray(win, {
     onReconnect: () => connectClaude(loadConfig().token),
+    phone: {
+      isOn: () => phone.running,
+      setOn: (on) => void setPhone(on),
+      showQr: () => void phone.showQr(),
+      reset: () => void resetPhonePairing()
+    },
     onQuit: () => app.quit()
   })
 
@@ -176,30 +241,13 @@ app.on('before-quit', () => {
   registry.resolveAll({ kind: 'defer' })
   removeHooks(claudeSettingsPath())
   setAgentHooks(null)
+  void phone.stop()
 })
 
-ipcMain.on('huddle:decide', (_e, pendingId: string, d: Decision) => {
-  const sessionId = registry.sessionOf(pendingId)
-  registry.resolve(pendingId, d)
-  if (d.kind === 'defer' && sessionId) {
-    const s = sessions.get(sessionId)
-    if (s) void jumpToSession(s)
-  }
-})
-ipcMain.on('huddle:jump', (_e, sessionId: string) => {
-  const s = sessions.get(sessionId)
-  if (s) void jumpToSession(s)
-})
-ipcMain.on('huddle:dismiss', (_e, sessionId: string) => {
-  registry.resolveSession(sessionId, { kind: 'defer' })
-  sessions.delete(sessionId)
-  emit()
-})
-ipcMain.on('huddle:rename', (_e, sessionId: string, title: string) => {
-  sessions = withTitle(sessions, sessionId, String(title ?? ''), Date.now())
-  names.set(sessionId, sessions.get(sessionId)?.customTitle ?? null)
-  emit()
-})
+ipcMain.on('huddle:decide', (_e, pendingId: string, d: Decision) => decide(pendingId, d))
+ipcMain.on('huddle:jump', (_e, sessionId: string) => jump(sessionId))
+ipcMain.on('huddle:dismiss', (_e, sessionId: string) => dismiss(sessionId))
+ipcMain.on('huddle:rename', (_e, sessionId: string, title: string) => rename(sessionId, title))
 ipcMain.on('huddle:height', (_e, px: number) => win && fitHeight(win, px))
 ipcMain.on('huddle:hide', () => win?.hide())
 

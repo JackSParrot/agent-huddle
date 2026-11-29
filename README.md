@@ -9,6 +9,7 @@ A small always-on-top widget for **Windows and macOS** that keeps an eye on ever
 - **Jump** straight to the session. On Windows: its Windows Terminal tab, its VS Code window (matched by folder) or the Claude desktop app. On macOS: the app it runs in (Terminal, iTerm, VS Code, the Claude desktop app…).
 - A soft chime when a session needs you (mute it from the header).
 - Also watches **Codex** (with Allow / Deny) and **Antigravity** sessions (status only), marked with a badge.
+- **On your phone** too: the Android app (or the phone's browser) shows the same list over your local network, with notifications you can Allow / Deny from.
 
 ## Install on Windows
 
@@ -45,6 +46,21 @@ If `~/.codex` or `~/.gemini` exists, Agent Huddle also hooks those agents on lau
 **Codex asks you to trust new hooks:** until you approve them (run `/hooks` in Codex and trust the Agent Huddle ones), Codex skips them. The hook definitions don't change between launches, so you only do this once.
 
 Antigravity has no "session ended" event, so its sessions stay in the list until you dismiss them with ×.
+
+## On your phone (Android)
+
+Works the same with the widget on Windows or macOS.
+
+1. On the computer: tray / menu bar icon → **Phone access (local network)**. The pairing QR opens (later: **Connect a phone (QR)…**). The first time, allow Agent Huddle through the firewall when Windows or macOS asks (private networks are enough).
+2. On the phone, on the same Wi-Fi: install the Agent Huddle app (`android/`, see below), tap **Scan QR** and point it at the QR.
+
+The app shows the widget itself, served by the computer, and keeps a connection in the background (a silent "Agent Huddle · connected" notification) so that when a session needs you, you get a notification with **Allow / Deny** for permission requests, or a tap to open it for questions and plans. It also lets you know when a session finishes and is waiting for you. **Disconnect** on that notification stops it until you open the app again.
+
+No app? Scanning the QR with the phone's camera opens the same page in the browser, without notifications.
+
+Security: phone access is off until you turn it on, and the API needs the pairing token from the QR. It's plain HTTP on your local network, so someone on the same network who captures the traffic could see that token: use it on networks you trust. **Reset phone pairing** in the tray cuts off every phone paired so far. The token is separate from the one Claude Code's hooks use, and the hooks stay on `127.0.0.1`.
+
+Build the app (needs JDK 17 and the Android SDK): `cd android && ./gradlew assembleDebug`, then install `android/app/build/outputs/apk/debug/app-debug.apk` (`adb install -r …`).
 
 ## Getting "jump to tab" exactly right (Windows)
 

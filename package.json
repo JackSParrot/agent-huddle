@@ -1,7 +1,7 @@
 {
   "name": "agent-huddle",
   "productName": "Agent Huddle",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A corner widget that keeps an eye on every Claude Code session you have running.",
   "author": "frankdso",
   "license": "MIT",

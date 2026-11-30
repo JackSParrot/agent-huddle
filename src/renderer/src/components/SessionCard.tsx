@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
 import { SquareArrowOutUpRight, X } from 'lucide-react'
 import type { Session } from '@shared/types'
+import { AgentBadge } from './AgentBadge'
 import { Avatar } from './Avatar'
 import { PermissionPanel } from './PermissionPanel'
 import { QuestionPanel } from './QuestionPanel'
@@ -24,7 +25,7 @@ export function statusLine(s: Session): string {
 }
 
 export function folderOf(s: Session): string {
-  return s.cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || s.repo || 'Claude session'
+  return s.cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || s.repo || 'Session'
 }
 
 /** Your name for the session if you set one, otherwise the folder it's running in. */
@@ -32,19 +33,14 @@ export function titleOf(s: Session): string {
   return s.customTitle || folderOf(s)
 }
 
-/** Badge for sessions that aren't Claude Code. */
-const AGENT_LABEL: Record<Session['agent'], string | null> = { claude: null, codex: 'Codex', antigravity: 'Antigravity' }
-
 export function Progress({ s }: { s: Session }) {
   const total = s.tasks.length
   const done = s.tasks.filter((t) => t.status === 'completed').length
   const folder = folderOf(s)
   const where = [s.customTitle && s.repo ? s.repo : s.repo !== folder ? s.repo : null, s.branch].filter(Boolean).join(' · ')
-  const agent = AGENT_LABEL[s.agent]
   return (
     <div className="mt-1 flex items-center gap-2">
-      <span className="min-w-0 shrink truncate text-[11px] font-semibold tabular-nums" title={[agent, where].filter(Boolean).join(' · ')}>
-        {agent && <span className="mr-1 rounded bg-line px-1 py-px text-[10px] font-semibold text-ink/80">{agent}</span>}
+      <span className="min-w-0 shrink truncate text-[11px] font-semibold tabular-nums" title={where}>
         {total > 0 && <span className="text-lime">{done}/{total} </span>}
         <span className="font-medium text-muted">{where}</span>
       </span>
@@ -86,6 +82,7 @@ export function SessionCard({ s, onOpen }: { s: Session; onOpen(): void }) {
       <div className="flex cursor-pointer items-start gap-3 px-3 pt-2.5 pb-2.5" onClick={onOpen}>
         <Avatar id={s.id} mood={moodOf(s)} />
         <div className="min-w-0 flex-1">
+          <AgentBadge agent={s.agent} />
           <EditableTitle s={s} className="text-[13.5px] leading-5" />
           <div
             className={`truncate text-[12px] leading-4 ${
